@@ -1,7 +1,12 @@
 package com.deliverysl.luxurydelivery.restaurant.repository;
 
 import com.deliverysl.luxurydelivery.restaurant.model.Restaurant;
-import org.springframework.data.jpa.repository.JpaRepository;
+import com.deliverysl.luxurydelivery.utils.BaseRepository;
 
-public interface RestaurantRepository extends JpaRepository<Restaurant,Long> {
+import java.util.List;
+
+public interface RestaurantRepository extends BaseRepository<Restaurant,Long> {
+
+    List<Restaurant> findByType_id(Long typeId);
+
 }

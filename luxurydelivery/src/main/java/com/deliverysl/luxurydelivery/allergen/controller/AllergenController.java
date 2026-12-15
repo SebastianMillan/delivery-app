@@ -5,6 +5,7 @@ import com.deliverysl.luxurydelivery.allergen.dto.CreateAllergenDTO;
 import com.deliverysl.luxurydelivery.allergen.mapper.AllergenMapper;
 import com.deliverysl.luxurydelivery.allergen.model.Allergen;
 import com.deliverysl.luxurydelivery.allergen.service.AllergenService;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,15 +25,9 @@ public class AllergenController implements AllergenControllerSwagger{
     @GetMapping
     public ResponseEntity<List<AllergenDTO>> findAll() {
         List<Allergen> allergens = service.findAll();
-        if(allergens.isEmpty()){
-            return ResponseEntity.noContent().build();
-        }
-
-        return ResponseEntity.ok(
-                allergens.stream()
-                        .map(mapper::toDto)
-                        .toList()
-        );
+        return allergens.isEmpty() ?
+               ResponseEntity.noContent().build() :
+               ResponseEntity.ok(allergens.stream().map(mapper::toDto).toList());
     }
 
     @Override
@@ -43,7 +38,7 @@ public class AllergenController implements AllergenControllerSwagger{
 
     @Override
     @PostMapping
-    public ResponseEntity<AllergenDTO> create(@RequestBody CreateAllergenDTO createAllergenDTO) {
+    public ResponseEntity<AllergenDTO> create(@Valid @RequestBody CreateAllergenDTO createAllergenDTO) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(mapper.toDto(service.create(createAllergenDTO)));
     }
@@ -56,8 +51,27 @@ public class AllergenController implements AllergenControllerSwagger{
 
     @Override
     @DeleteMapping("/{id}")
-    public ResponseEntity<?> delete(@PathVariable Long id) {
-        service.deleteAllergenById(id);
+    public ResponseEntity<?> deactive(@PathVariable Long id) {
+        service.deactiveAllergenById(id);
         return ResponseEntity.noContent().build();
     }
+
+    /*@Override
+    @DeleteMapping("/{id:[0-9]+}")
+    public ResponseEntity<AllergenDTO> toggle(@PathVariable Long id) {
+        return ResponseEntity.ok(mapper.toDto(service.deactivate(id)));
+    }*/
+
+    @Override
+    @GetMapping("/enable")
+    public ResponseEntity<List<AllergenDTO>> findAllByActiveTrue() {
+        List<Allergen> allergenList = service.findAllByActiveTrue();
+
+        return allergenList.isEmpty() ?
+                ResponseEntity.noContent().build() :
+                ResponseEntity.ok(allergenList.stream()
+                        .map(mapper::toDto)
+                        .toList());
+    }
+
 }
