@@ -39,6 +39,16 @@ El segundo comando levanta un PostGIS desechable mediante Testcontainers. Tambi�
 
 La suite comprueba que PostgreSQL arranca sin las semillas de H2, copia filas de una instancia H2 de demo con carrito, sincroniza sus secuencias y vuelve a abrir la aplicación sobre PostgreSQL. Reutiliza el flujo de pedidos, incluidas las carreras de recogida/reasignación y reintentos de checkout. La copia de H2 vive en la prueba y cubre esa fixture; `db/` contiene archivos históricos que el arranque actual no usa.
 
+Para probar la cobertura PostGIS, apunta `DB_URL`, `DB_USER` y `DB_PASSWORD`
+a una base desechable y ejecuta:
+
+```bash
+./mvnw -Dcat02.postgres.tests=true -Dtest=PostgresDeliveryCoverageTests test
+```
+
+La suite comprueba bordes y prioridad de zonas, horario local, cierres,
+pausas, tarifa y mínimo. CI activa ambas suites de PostgreSQL.
+
 ## Copia y restauración en una base aislada
 
 Para ensayar con datos ficticios usa como origen una base PostgreSQL donde ya hayas ejecutado la prueba anterior con `BASE02_TEST_DB_URL`. Detén los escritores y utiliza clientes `pg_dump` y `pg_restore` de la misma versión mayor que el servidor. Si inventarias otro entorno persistente, confirma primero qué lo escribe, su versión, el esquema y los permisos.
