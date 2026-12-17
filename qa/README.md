@@ -20,7 +20,22 @@ No requiere instalaciones adicionales, cuentas externas ni credenciales reales.
 | Reparto | Reasignación con revocación del rider anterior, rechazo de recogida prematura, entrega y reintento. |
 | Reembolso | Cancelación tras captura simulada y lectura del estado final por el cliente. |
 
-Este caso es la referencia de la API anterior a `/api/v1`. Para aceptar el
-piloto se necesita además recorrer las pantallas, acreditar el PIN y las
-integraciones en sus entornos de prueba, y comprobar en Android e iOS los
-retornos con la app abierta y cerrada, permisos, pérdida de red y reanudación.
+## Verificación en navegador
+
+Arranca además el [panel web y la app cliente](../readme.md#catálogo-de-demostración)
+en sus puertos de desarrollo. Después, desde `qa/`:
+
+```bash
+npm ci
+npx playwright install chromium
+npm test
+```
+
+Chromium comprueba que el panel exige sesión y puede restaurarla y cerrarla.
+En un viewport móvil, recorre la carta, el acceso, la cesta, la compra
+simulada y la recuperación del pedido al recargar. Usa un backend demo recién
+arrancado para empezar con la cesta vacía; la prueba confirma un pedido nuevo.
+
+Estos casos son la referencia de la API anterior a `/api/v1`. Para el piloto
+se ejecuta además el [guion de aceptación móvil](mobile-acceptance.md) con
+proveedores de prueba y dispositivos Android e iOS.
