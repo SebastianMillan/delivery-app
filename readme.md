@@ -29,14 +29,30 @@ Las fotografías del catálogo de demostración son ilustrativas y proceden de [
 
 ### Requisitos
 
-- **JDK 21.** Comprueba `java -version`. Si tienes varios JDK, selecciona el 21 en `JAVA_HOME`. El repositorio incluye Maven Wrapper (`mvnw` y `mvnw.cmd`), así que no hace falta instalar Maven por separado.
-- **Node.js 24.15 o posterior de la rama 24 y npm.** Si usas `nvm`, ejecuta `nvm install` y `nvm use` desde la raíz para seleccionar la versión indicada en [`.nvmrc`](.nvmrc).
+- **JDK 21 (Temurin).** Selecciona la versión de [`.java-version`](.java-version) en `JAVA_HOME` y comprueba `java -version`. El [Maven Wrapper](luxurydelivery/.mvn/wrapper/maven-wrapper.properties) fija Maven 3.9.10.
+- **Node.js y npm.** Usa las versiones exactas de [`.nvmrc`](.nvmrc) y [`.npm-version`](.npm-version) en los dos módulos Angular.
 - **Git y OpenSSL.** Los ejemplos usan una terminal Bash; OpenSSL genera el secreto local del JWT.
 
 ```bash
 git clone https://github.com/SebastianMillan/delivery-app.git
 cd delivery-app
 ```
+
+Selecciona Node y npm desde la raíz (ejemplo con `nvm`). Activa esa versión de Node en cada terminal que uses para Angular:
+
+```bash
+nvm install
+nvm use
+npm install --global "npm@$(cat .npm-version)"
+node --version
+npm --version
+```
+
+### Compatibilidad de la base
+
+- **API:** Spring Boot 3.5.3 es compatible con Java 21. La línea 3.5 terminó su soporte abierto en junio de 2026 ([política de Spring Boot](https://spring.io/projects/spring-boot#support), [fechas de soporte](https://endoflife.date/spring-boot)). La actualización corresponde a `BASE-05`.
+- **Interfaces:** [Angular 21 y 22 son líneas soportadas](https://angular.dev/reference/versions). Las versiones fijadas usan TypeScript 5.9 en el panel y 6.0 en la app cliente; Node 24.22.1 satisface los requisitos de ambas.
+- **Capacitor 9:** es una [línea activa](https://capacitorjs.com/docs/main/reference/support-policy) y [requiere Node 24 o superior](https://capacitorjs.com/docs/getting-started/environment-setup). La CI compila la app web; la compilación nativa requiere además el SDK correspondiente.
 
 ### Catálogo de demostración
 
@@ -273,21 +289,32 @@ También puedes usar los pedidos ya cargados (`201`–`209`): `201` superó el p
 
 ## Pruebas y cobertura
 
+El [workflow de CI](.github/workflows/ci.yml) ejecuta estas verificaciones en cada `push` y `pull_request`, con las versiones fijadas en la raíz y `npm ci` en cada módulo Angular. Las pruebas de la API incluyen sus datos ficticios y su configuración de firma; no necesitan un `JWT_SECRET` externo.
+
 | Módulo | Comandos desde el módulo | Qué comprueba |
 | --- | --- | --- |
 | API | `./mvnw test` o `./mvnw clean verify` | JUnit 5 y MockMvc: sesiones y permisos, catálogo, horario de reparto y ciclo de pedidos, incluidos reintentos y cambios de versión. |
-| Panel | `npm run build` | Compilación Angular. Karma/Jasmine está configurado, pero no hay `*.spec.ts` en el panel. |
-| App cliente | `npm run build` y `npm test -- --watch=false` | Compilación y 6 pruebas Angular/Vitest: catálogo, filtros, carta, carrito, estados de pedidos y reintento de compra al renovar la sesión. |
+| Panel | `npm ci`, `npm run build` | Compilación Angular. Karma/Jasmine está configurado; el panel aún no tiene pruebas. |
+| App cliente | `npm ci`, `npm run build`, `npm test -- --watch=false` | Compilación y 6 pruebas Angular/Vitest: catálogo, filtros, carta, carrito, estados de pedidos y reintento de compra al renovar la sesión. |
+
+`npm run build` usa la configuración de producción y muestra los presupuestos en la salida de Angular. Medición local de la base (`17 de diciembre de 2026`):
+
+| Bundle inicial (sin compresión) | Tamaño | Aviso a partir de | Límite de error |
+| --- | ---: | ---: | ---: |
+| Panel | 447,56 kB | 500 kB | 1 MB |
+| App cliente | 668,93 kB (+18,93 kB sobre el aviso) | 650 kB | 1 MB |
+
+Los umbrales viven en [`angular.json` del panel](luxurydelivery-frontend/angular.json) y [`angular.json` de la app cliente](luxurydelivery-customer-app/angular.json). Si se supera el límite de error, falla el build.
 
 ### Última medición del backend
 
-Resultado de `./mvnw clean verify` del **15 de diciembre de 2026**: **60 pruebas aprobadas**, sin fallos ni omisiones.
+Resultado de `./mvnw clean verify` del **17 de diciembre de 2026**: **61 pruebas aprobadas**, sin fallos ni omisiones.
 
 | Métrica JaCoCo | Cubiertas / totales | Cobertura |
 | --- | ---: | ---: |
-| Instrucciones | 7 492 / 9 384 | 79,8 % |
-| Líneas | 1 305 / 1 755 | 74,4 % |
-| Ramas | 539 / 697 | 77,3 % |
+| Instrucciones | 7 542 / 9 434 | 79,9 % |
+| Líneas | 1 315 / 1 765 | 74,5 % |
+| Ramas | 541 / 699 | 77,4 % |
 
 El informe se genera localmente en `luxurydelivery/target/site/jacoco/index.html` y `luxurydelivery/target/site/jacoco/jacoco.xml`. Los porcentajes corresponden solo al código Java y representan esa ejecución; `verify` genera el informe sin imponer un umbral de cobertura.
 
