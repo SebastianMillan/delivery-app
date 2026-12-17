@@ -305,13 +305,13 @@ Los umbrales viven en [`angular.json` del panel](luxurydelivery-frontend/angular
 
 ### Última medición del backend
 
-Medición del **17 de diciembre de 2026** en `5a43bf7`, con PostgreSQL/PostGIS y Kafka locales: **138 pruebas aprobadas**, sin fallos ni omisiones.
+Medición del **17 de diciembre de 2026** en `d65ff25`, con PostgreSQL/PostGIS, Kafka local y Stripe simulado: **193 pruebas aprobadas**, sin fallos ni omisiones.
 
 | Métrica JaCoCo | Cubiertas / totales | Cobertura |
 | --- | ---: | ---: |
-| Instrucciones | 14 510 / 16 369 | 88,6 % |
-| Líneas | 2 435 / 2 865 | 85,0 % |
-| Ramas | 962 / 1 226 | 78,5 % |
+| Instrucciones | 17 622 / 19 605 | 89,9 % |
+| Líneas | 2 957 / 3 409 | 86,7 % |
+| Ramas | 1 206 / 1 557 | 77,5 % |
 
 El informe se genera localmente en `luxurydelivery/target/site/jacoco/index.html` y `luxurydelivery/target/site/jacoco/jacoco.xml`. Los porcentajes corresponden solo al código Java y representan esa ejecución; `verify` genera el informe sin imponer un umbral de cobertura.
 
