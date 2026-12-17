@@ -2,7 +2,8 @@ package com.deliverysl.luxurydelivery.events;
 
 import com.deliverysl.luxurydelivery.config.OrderEventConfig;
 import io.micrometer.core.instrument.binder.MeterBinder;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -37,6 +38,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -52,6 +54,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @EnabledIfEnvironmentVariable(named = "EVT01_PG_URL", matches = ".+")
 class OrderEventInfrastructureTests {
     private static final String CONSUMER = "test-projection";
+    private static final String LAG = "events.outbox.oldest.pending";
+    private static final String FAILURES = "events.outbox.publish.failures";
 
     @TempDir
     Path tmp;
@@ -77,7 +81,7 @@ class OrderEventInfrastructureTests {
             context.refresh();
 
             var factory = broker.producerFactory();
-            var metrics = new SimpleMeterRegistry();
+            var metrics = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
             try {
                 context.getBean(MeterBinder.class).bindTo(metrics);
                 var kafka = new KafkaTemplate<>(factory);
@@ -93,13 +97,14 @@ class OrderEventInfrastructureTests {
     }
 
     private void verifyDelivery(AnnotationConfigApplicationContext context, JdbcClient jdbc, LocalKafka broker,
-                                KafkaTemplate<String, String> kafka, SimpleMeterRegistry metrics) throws Exception {
+                                KafkaTemplate<String, String> kafka, PrometheusMeterRegistry metrics) throws Exception {
         var json = context.getBean(OrderEventJson.class);
         var outbox = context.getBean(OrderEventOutbox.class);
         var inbox = context.getBean(OrderEventInbox.class);
         var transactions = context.getBean(PlatformTransactionManager.class);
         var transaction = new TransactionTemplate(transactions);
-        var relay = new OrderEventRelay(outbox, kafka, transactions);
+        var relay = new OrderEventRelay(outbox, kafka, transactions, metrics);
+        assertThat(metrics.get(FAILURES).counter().count()).isZero();
         var mapper = context.getBean(JsonMapper.class);
         var first = new OrderEvent(UUID.randomUUID(), "order.created", 1, "201", 0, 1, Instant.EPOCH,
                 UUID.randomUUID(), mapper.createObjectNode().put("state", "PENDING"));
@@ -118,6 +123,7 @@ class OrderEventInfrastructureTests {
         broker.start();
         broker.createTopic();
         broker.stop();
+        long stoppedAt = System.nanoTime();
         transaction.executeWithoutResult(status -> {
             jdbc.sql("INSERT INTO checkout_stub VALUES ('201')").update();
             outbox.append(first);
@@ -128,9 +134,14 @@ class OrderEventInfrastructureTests {
         assertThat(count(jdbc, "checkout_stub")).isOne();
         assertThat(count(jdbc, "order_event_outbox WHERE published_at IS NULL")).isEqualTo(2);
         assertThat(count(jdbc, "order_event_outbox WHERE lease_token IS NOT NULL AND event_sequence = 1")).isOne();
-        assertThat(metrics.get("events.outbox.oldest.pending").gauge().value()).isPositive();
+        double outageLag = metrics.get(LAG).gauge().value();
+        assertThat(outageLag).isPositive();
+        assertThat(metrics.scrape())
+                .containsPattern("(?m)^events_outbox_oldest_pending_seconds [0-9.]+$")
+                .contains("events_outbox_publish_failures_total 1.0\n");
 
         broker.start();
+        long brokerReadyAt = System.nanoTime();
         expireLease(jdbc);
         jdbc.sql("""
                 CREATE FUNCTION reject_publish() RETURNS trigger LANGUAGE plpgsql
@@ -146,11 +157,20 @@ class OrderEventInfrastructureTests {
 
         jdbc.sql("DROP TRIGGER reject_publish ON order_event_outbox").update();
         expireLease(jdbc);
-        var restarted = new OrderEventRelay(outbox, kafka, transactions);
+        var restarted = new OrderEventRelay(outbox, kafka, transactions, metrics);
         assertThat(restarted.publishNext()).isTrue();
         assertThat(restarted.publishNext()).isTrue();
         assertThat(restarted.publishNext()).isFalse();
-        assertThat(metrics.get("events.outbox.oldest.pending").gauge().value()).isZero();
+        long drainedAt = System.nanoTime();
+        assertThat(count(jdbc, "order_event_outbox WHERE published_at IS NULL")).isZero();
+        assertThat(metrics.scrape())
+                .contains("events_outbox_oldest_pending_seconds 0.0\n")
+                .contains("events_outbox_publish_failures_total 2.0\n");
+        System.out.printf(Locale.ROOT,
+                "Outbox drill: lag during outage %.3f s; pending 2 → 0; failures 1 → 2; "
+                        + "broker stopped to drain %d ms; broker ready to drain %d ms (test expires leases)%n",
+                outageLag, TimeUnit.NANOSECONDS.toMillis(drainedAt - stoppedAt),
+                TimeUnit.NANOSECONDS.toMillis(drainedAt - brokerReadyAt));
         kafka.send(TOPIC, "201", "{\"pin\":\"private\"}").get(10, TimeUnit.SECONDS);
 
         List<ConsumerRecord<String, String>> records = broker.readRecords();

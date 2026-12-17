@@ -9,10 +9,15 @@ import com.deliverysl.luxurydelivery.user.controller.BrowserSessionController;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.actuate.autoconfigure.web.server.ManagementPortType;
+import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -73,7 +78,9 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<MobileResourceServer> mobile) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<MobileResourceServer> mobile,
+                                                   Environment environment) throws Exception {
+        boolean separateManagementPort = ManagementPortType.get(environment) == ManagementPortType.DIFFERENT;
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/**"))
@@ -83,6 +90,13 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(EndpointRequest.to("prometheus").withHttpMethod(HttpMethod.GET))
+                        .access((authentication, request) -> new AuthorizationDecision(separateManagementPort
+                                && "127.0.0.1".equals(request.getRequest().getLocalAddr())
+                                && "127.0.0.1".equals(request.getRequest().getRemoteAddr())
+                                && "127.0.0.1".equals(request.getRequest().getServerName())
+                                && request.getRequest().getHeader(HttpHeaders.ORIGIN) == null))
+                        .requestMatchers(EndpointRequest.toAnyEndpoint()).denyAll()
                         .requestMatchers(HttpMethod.GET, HealthController.LIVE, HealthController.READY).permitAll()
                         .requestMatchers(HttpMethod.GET, CustomerCatalogController.NEARBY_PATH).permitAll()
                         .requestMatchers(HttpMethod.GET, PublicCatalogController.RESTAURANTS_PATH,

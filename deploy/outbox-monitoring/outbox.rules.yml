@@ -1,0 +1,20 @@
+groups:
+  - name: delivery-outbox
+    rules:
+      - alert: DeliveryOutboxLag
+        expr: events_outbox_oldest_pending_seconds{job="delivery-outbox"} > 60
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox retrasado en {{ $labels.instance }}"
+          description: "El evento pendiente más antiguo supera 60 s desde hace un minuto. Revisa el relay y la conexión a Kafka."
+          runbook: "deploy/outbox-monitoring/README.md"
+      - alert: DeliveryOutboxPublishFailure
+        expr: increase(events_outbox_publish_failures_total{job="delivery-outbox"}[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fallo del relay de outbox en {{ $labels.instance }}"
+          description: "El relay falló en los últimos 5 min. Revisa sus logs para distinguir un fallo de Kafka de uno de PostgreSQL."
+          runbook: "deploy/outbox-monitoring/README.md"

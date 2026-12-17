@@ -1,0 +1,47 @@
+rule_files:
+  - outbox.rules.yml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'events_outbox_oldest_pending_seconds{job="delivery-outbox",instance="local"}'
+        values: "0 30 65 70 75 80 85 0"
+      - series: 'events_outbox_oldest_pending_seconds{job="delivery-outbox",instance="at-threshold"}'
+        values: "60x7"
+      - series: 'events_outbox_oldest_pending_seconds{job="other",instance="ignored"}'
+        values: "100x7"
+      - series: 'events_outbox_publish_failures_total{job="delivery-outbox",instance="local"}'
+        values: "0 0 1 1 1 0x18"
+      - series: 'events_outbox_publish_failures_total{job="delivery-outbox",instance="reset-only"}'
+        values: "4 4 0x21"
+    alert_rule_test:
+      - eval_time: 1m15s
+        alertname: DeliveryOutboxLag
+        exp_alerts: []
+      - eval_time: 1m30s
+        alertname: DeliveryOutboxLag
+        exp_alerts:
+          - exp_labels: {job: delivery-outbox, instance: local, severity: warning}
+            exp_annotations:
+              summary: "Outbox retrasado en local"
+              description: "El evento pendiente más antiguo supera 60 s desde hace un minuto. Revisa el relay y la conexión a Kafka."
+              runbook: "deploy/outbox-monitoring/README.md"
+      - eval_time: 1m45s
+        alertname: DeliveryOutboxLag
+        exp_alerts: []
+      - eval_time: 15s
+        alertname: DeliveryOutboxPublishFailure
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: DeliveryOutboxPublishFailure
+        exp_alerts:
+          - exp_labels: {job: delivery-outbox, instance: local, severity: warning}
+            exp_annotations:
+              summary: "Fallo del relay de outbox en local"
+              description: "El relay falló en los últimos 5 min. Revisa sus logs para distinguir un fallo de Kafka de uno de PostgreSQL."
+              runbook: "deploy/outbox-monitoring/README.md"
+      - eval_time: 5m15s
+        alertname: DeliveryOutboxPublishFailure
+        exp_alerts: []

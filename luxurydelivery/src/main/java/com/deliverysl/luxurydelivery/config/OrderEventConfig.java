@@ -5,6 +5,7 @@ import com.deliverysl.luxurydelivery.events.OrderEventJson;
 import com.deliverysl.luxurydelivery.events.OrderEventOutbox;
 import com.deliverysl.luxurydelivery.events.OrderEventRelay;
 import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import org.springframework.boot.kafka.autoconfigure.ConcurrentKafkaListenerContainerFactoryConfigurer;
 import org.springframework.context.annotation.Bean;
@@ -56,8 +57,8 @@ public class OrderEventConfig {
     static class Worker {
         @Bean
         OrderEventRelay orderEventRelay(OrderEventOutbox outbox, KafkaTemplate<String, String> kafka,
-                                        PlatformTransactionManager transactions) {
-            return new OrderEventRelay(outbox, kafka, transactions);
+                                        PlatformTransactionManager transactions, MeterRegistry metrics) {
+            return new OrderEventRelay(outbox, kafka, transactions, metrics);
         }
 
         @Bean

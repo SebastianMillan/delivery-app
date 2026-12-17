@@ -35,6 +35,13 @@ class LuxurydeliveryApplicationTests {
 	}
 
 	@Test
+	@WithMockUser(roles = "ADMIN")
+	void actuatorIsDisabledByDefault() throws Exception {
+		mvc.perform(get("/actuator/prometheus")).andExpect(status().isNotFound());
+		mvc.perform(get("/actuator/health")).andExpect(status().isNotFound());
+	}
+
+	@Test
 	@WithMockUser
 	void listsFoodAndDrinksFromTheCatalog() throws Exception {
 		mvc.perform(get("/food"))
