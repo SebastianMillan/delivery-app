@@ -95,6 +95,7 @@ form {
 }
 
 input[type='text'],
+input[type='password'],
 button {
   min-block-size: 3rem;
   inline-size: 100%;

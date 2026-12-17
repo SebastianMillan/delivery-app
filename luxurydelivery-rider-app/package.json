@@ -4,8 +4,10 @@
   "scripts": {
     "start": "ng serve",
     "start:demo": "ng serve --configuration demo",
+    "start:dispatch": "ng serve --configuration dispatch --host 127.0.0.1",
     "build": "ng build",
     "build:demo": "ng build --configuration production,demo",
+    "build:dispatch": "ng build --configuration production,dispatch",
     "test": "ng test --watch=false"
   },
   "private": true,

@@ -1,0 +1,103 @@
+<section class="panel">
+  <p class="eyebrow">Despacho local · Rider {{ riderId }}</p>
+  <h1 #heading tabindex="-1">Tu turno</h1>
+  <p class="muted">
+    Indica el identificador de la sede que te ha dado despacho. Cerrar sesión no cambia tu
+    disponibilidad.
+  </p>
+
+  <form [formRoot]="availabilityForm" method="post">
+    <div class="field">
+      <label for="dispatch-site">Identificador de sede</label>
+      <input
+        id="dispatch-site"
+        type="text"
+        inputmode="numeric"
+        autocomplete="off"
+        [formField]="availabilityForm.restaurantId"
+        [attr.aria-invalid]="!!siteError()"
+        [attr.aria-describedby]="siteError() ? 'dispatch-site-error' : null"
+      />
+      <p id="dispatch-site-error" class="field-error" aria-live="polite">{{ siteError() }}</p>
+    </div>
+    <div class="actions">
+      <button type="submit" class="primary" [disabled]="busy()">Marcar disponible</button>
+      <button
+        type="button"
+        class="secondary"
+        [disabled]="busy()"
+        (click)="updateAvailability(false)"
+      >
+        Marcar no disponible
+      </button>
+    </div>
+  </form>
+
+  <p class="availability-result" role="status">
+    @if (confirmedAvailability(); as availability) {
+      Última confirmación: {{ availability }}
+    } @else {
+      Disponibilidad sin confirmar en esta sesión.
+    }
+  </p>
+</section>
+
+<section class="panel offer-panel">
+  <h2>Mis ofertas</h2>
+  <p class="muted">
+    Puedes rechazar ofertas. La aceptación se habilitará cuando esté disponible la asignación.
+  </p>
+  <div class="actions">
+    <button type="button" class="secondary" [disabled]="busy()" (click)="refresh()">
+      Actualizar ofertas
+    </button>
+  </div>
+
+  <p [class.field-error]="!!error()" role="status">{{ feedback() }} {{ error() }}</p>
+  @if (page(); as result) {
+    @if (offers().length === 0) {
+      <p>No hay ofertas vigentes en esta página.</p>
+    } @else {
+      <ul class="offers" role="list">
+        @for (offer of offers(); track offer.offerId) {
+          <li class="offer">
+            <h3>Pedido {{ offer.orderId }}</h3>
+            <p class="muted">
+              Sede {{ offer.restaurantId }} · Vence a las
+              <time [attr.datetime]="offer.expiresAt">{{
+                offer.expiresAt | date: 'HH:mm:ss'
+              }}</time>
+            </p>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="decline(offer)">
+              Rechazar pedido {{ offer.orderId }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+    @if (result.hasNext || result.page > 0) {
+      <nav class="actions" aria-label="Páginas de ofertas">
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="busy() || result.page === 0"
+          (click)="refresh(result.page - 1)"
+        >
+          Anterior
+        </button>
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="busy() || !result.hasNext"
+          (click)="refresh(result.page + 1)"
+        >
+          Siguiente
+        </button>
+      </nav>
+    }
+  } @else if (busy()) {
+    <p class="muted">Consultando ofertas…</p>
+  }
+
+  <button type="button" class="secondary logout" (click)="logout()">Cerrar sesión de prueba</button>
+</section>

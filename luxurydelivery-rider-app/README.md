@@ -31,6 +31,17 @@ npm run start:demo
 
 Los códigos son datos de prueba; no introduzcas invitaciones reales. La sesión y la disponibilidad viven en memoria y la demo funciona sin backend. `npm run build:demo` genera un artefacto web separado en `dist/luxurydelivery-rider-app-demo/browser`. La configuración de Capacitor apunta al artefacto normal.
 
+### Probar ofertas de DSP-01 con la API local
+
+1. Arranca la [API con `postgres,dispatch`](../luxurydelivery/dispatch-01.md) en `127.0.0.1:8080`, con una base de pruebas que tenga una sede activa, un pedido para despacho y una cuenta con `rider:operate` global. Obtén su `token` de `POST /auth/login` con las credenciales de esa cuenta.
+2. Ejecuta `npm run start:dispatch` y abre [127.0.0.1:4400/turno](http://127.0.0.1:4400/turno). Introduce el Bearer de prueba, escribe el identificador de la sede y pulsa **Marcar disponible**.
+3. Desde despacho, emite una oferta para la cuenta en esa sede. Pulsa **Actualizar ofertas**: el rider ve la referencia del pedido y su vencimiento. Pulsa **Rechazar pedido** y comprueba que desaparece de la bandeja. Si dejas vencer otra oferta, se retira de la pantalla sin enviar un comando.
+4. Recarga el navegador y vuelve a entrar con el Bearer. La lista se recupera del servidor; la app no escribe disponibilidad al entrar. DSP-01 no ofrece una lectura de disponibilidad: el turno sigue persistido y la pantalla muestra su estado solo tras una modificación confirmada. Usa **Marcar no disponible** para terminar el turno antes de cerrar sesión.
+
+El servidor de desarrollo reenvía `/api/v1` a la API de loopback mediante `proxy.dispatch.json`. `npm run build:dispatch` escribe un artefacto separado en `dist/luxurydelivery-rider-app-dispatch/browser`, que requiere el mismo enrutamiento de `/api/v1` cuando se sirve sin Angular CLI. La variante local solo permite consultar y rechazar; la demo sigue mostrando el ciclo completo simulado.
+
+Verificación del corte: 24 pruebas Angular, incluidas 8 con `HttpTestingController` para permisos, cambio de cuenta, recarga de ofertas, caducidad, paginación y errores. Pasaron los builds normal, `demo` y `dispatch`. En Chromium a 390 px, con PostgreSQL 18.7/PostGIS desechable y dos riders sintéticos, la recarga recuperó una oferta propia sin reescribir el turno, el rechazo quedó persistido y una oferta venció en pantalla sin enviar un comando.
+
 ## Preparar Android e iOS
 
 Ejecuta `npm ci` y `npm run build` en este módulo antes de preparar cualquiera de las plataformas. Los directorios `android/` e `ios/` se generan localmente con la versión de Capacitor fijada en el lockfile.

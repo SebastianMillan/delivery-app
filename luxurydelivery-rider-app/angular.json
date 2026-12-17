@@ -56,6 +56,15 @@
                   "with": "src/app/app.routes.demo.ts"
                 }
               ]
+            },
+            "dispatch": {
+              "outputPath": "dist/luxurydelivery-rider-app-dispatch",
+              "fileReplacements": [
+                {
+                  "replace": "src/app/app.routes.ts",
+                  "with": "src/app/app.routes.dispatch.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -74,6 +83,10 @@
             },
             "demo": {
               "buildTarget": "luxurydelivery-rider-app:build:development,demo"
+            },
+            "dispatch": {
+              "buildTarget": "luxurydelivery-rider-app:build:development,dispatch",
+              "proxyConfig": "proxy.dispatch.json"
             }
           },
           "defaultConfiguration": "development"

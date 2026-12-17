@@ -1,16 +1,24 @@
 <section class="panel">
-  <p class="eyebrow">Modo demo · Acceso simulado</p>
+  <p class="eyebrow">
+    {{ dispatchAccess ? 'Despacho local · Sesión de prueba' : 'Modo demo · Acceso simulado' }}
+  </p>
   <h1 #heading tabindex="-1">Activa tu acceso</h1>
   <p class="muted" id="invitation-help">
-    Usa un código de prueba. No introduzcas una invitación real.
+    {{
+      dispatchAccess
+        ? 'Pega el token de acceso de una cuenta de reparto del entorno local. Se borra al recargar.'
+        : 'Usa un código de prueba. No introduzcas una invitación real.'
+    }}
   </p>
 
   <form [formRoot]="invitationForm" method="post">
     <div class="field">
-      <label for="invitation-code">Código de invitación (obligatorio)</label>
+      <label for="invitation-code"
+        >{{ dispatchAccess ? 'Bearer de prueba' : 'Código de invitación' }} (obligatorio)</label
+      >
       <input
         id="invitation-code"
-        type="text"
+        [type]="dispatchAccess ? 'password' : 'text'"
         autocomplete="off"
         autocapitalize="none"
         autocorrect="off"
@@ -19,12 +27,12 @@
         [formField]="invitationForm.code"
         [attr.aria-invalid]="!!error()"
         [attr.aria-describedby]="error() ? 'invitation-help invitation-error' : 'invitation-help'"
-        (input)="denied.set(false)"
+        (input)="denied.set('')"
       />
       <p id="invitation-error" class="field-error" aria-live="polite">{{ error() }}</p>
     </div>
     <button class="primary" type="submit" [disabled]="invitationForm().submitting()">
-      Activar invitación demo
+      {{ dispatchAccess ? 'Entrar al turno local' : 'Activar invitación demo' }}
     </button>
   </form>
 </section>
