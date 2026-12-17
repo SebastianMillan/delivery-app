@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import { Parser } from '@asyncapi/parser';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
+import { parse } from 'yaml';
+import { exchanges, getExchange, openapi, operations } from '../fixtures/load.mjs';
+import events from '../fixtures/events.json' with { type: 'json' };
+import identities from '../fixtures/identities.json' with { type: 'json' };
+
+const asyncSource = await readFile(new URL('../asyncapi.yaml', import.meta.url), 'utf8');
+const asyncapi = parse(asyncSource);
+
+function resolve(spec, element) {
+  if (!element.$ref) return element;
+  assert.match(element.$ref, /^#\/components\//);
+  return element.$ref.slice(2).split('/').reduce((value, key) => value[key], spec);
+}
+
+function schemaValidator(spec) {
+  const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
+  addFormats(ajv);
+  ajv.addKeyword('components');
+  ajv.addKeyword('example');
+  const validators = new Map();
+
+  return schema => {
+    if (!validators.has(schema)) {
+      validators.set(schema, ajv.compile({ ...schema, components: { schemas: spec.components.schemas } }));
+    }
+    return validators.get(schema);
+  };
+}
+
+const httpValidator = schemaValidator(openapi);
+const eventValidator = schemaValidator(asyncapi);
+
+function conforms(validator, schema, value, context) {
+  const valid = validator(schema);
+  assert.ok(valid(value), `${context}: ${JSON.stringify(valid.errors)}`);
+}
+
+test('todas las fixtures reproducen parámetros, cuerpo, estado y headers del OpenAPI', () => {
+  assert.equal(new Set(exchanges.map(({ name }) => name)).size, exchanges.length);
+  assert.deepEqual(new Set(exchanges.map(({ operationId }) => operationId)), new Set(operations.keys()));
+
+  for (const exchange of exchanges) {
+    const { name, operationId, actor, parameters = {}, body, response } = exchange;
+    const route = operations.get(operationId);
+    if (actor) assert.ok(Object.hasOwn(identities, actor), name);
+    const expectedParameters = new Map(
+      route.parameters.map(element => {
+        const parameter = resolve(openapi, element);
+        return [`${parameter.in}:${parameter.name}`, parameter];
+      }),
+    );
+    for (const [location, values] of Object.entries(parameters)) {
+      for (const [key, value] of Object.entries(values)) {
+        const parameter = expectedParameters.get(`${location}:${key}`);
+        assert.ok(parameter, `${name}: parámetro desconocido ${location}:${key}`);
+        conforms(httpValidator, parameter.schema, value, `${name}: ${key}`);
+        expectedParameters.delete(`${location}:${key}`);
+      }
+    }
+    for (const parameter of expectedParameters.values()) {
+      assert.ok(!parameter.required, `${name}: parámetro obligatorio ausente ${parameter.name}`);
+    }
+
+    const requestBody = route.operation.requestBody;
+    if (requestBody) {
+      conforms(httpValidator, requestBody.content['application/json'].schema, body, `${name}: petición`);
+    } else {
+      assert.equal(body, undefined, name);
+    }
+
+    const responseSpec = route.operation.responses[response.status];
+    assert.ok(responseSpec, `${name}: estado ${response.status} no documentado`);
+    const { content, headers = {} } = resolve(openapi, responseSpec);
+    const replay = getExchange(name);
+    assert.doesNotMatch(replay.request.url, /[{}]/, name);
+    for (const [key, header] of Object.entries(headers)) {
+      if (header.required || Object.hasOwn(replay.response.headers, key)) {
+        conforms(httpValidator, header.schema, replay.response.headers[key], `${name}: ${key}`);
+      }
+    }
+    if (content) {
+      const schema = content[replay.response.headers['Content-Type']]?.schema;
+      assert.ok(schema, `${name}: media type no documentado`);
+      conforms(httpValidator, schema, response.body, `${name}: respuesta`);
+    } else {
+      assert.equal(response.body, undefined, name);
+    }
+    if (response.status >= 400) assert.equal(response.body.status, response.status, name);
+    if (parameters.query?.view && response.status === 200) {
+      const views = response.body.items ?? [response.body];
+      assert.ok(views.every(item => item.view === parameters.query.view), name);
+    }
+  }
+});
+
+test('compra, cocina y reparto son un recorrido reproducible con el mismo pedido', () => {
+  const quote = getExchange('quote').response.body;
+  const start = getExchange('checkout-start');
+  const retry = getExchange('checkout-retry');
+  const paid = getExchange('checkout-paid').response.body;
+  const kitchenQueue = getExchange('kitchen-queue').response.body;
+  const late = getExchange('checkout-late-charge').response.body;
+
+  assert.equal(start.request.body.quoteId, quote.quoteId);
+  assert.equal(start.request.body.cartRevision, quote.cartRevision);
+  assert.deepEqual(start.request, retry.request);
+  assert.deepEqual(start.response.body, retry.response.body);
+  assert.equal(paid.checkoutId, start.response.body.checkoutId);
+  assert.equal(paid.orderId, kitchenQueue.items[0].orderId);
+  assert.equal(quote.totals.totalMinor, quote.totals.subtotalMinor + quote.totals.deliveryFeeMinor);
+  assert.equal(start.response.body.orderId, null);
+  assert.equal(late.orderId, null);
+  assert.equal(late.refundStatus, 'REFUND_PENDING');
+  assert.equal(quote.restaurantId, kitchenQueue.items[0].restaurantId);
+
+  const offer = getExchange('rider-accept');
+  const pickup = getExchange('rider-pickup');
+  const delivery = getExchange('rider-deliver');
+  const pin = getExchange('client-pin').response.body.pin;
+  assert.equal(offer.response.body.assignmentId, pickup.response.body.assignmentId);
+  assert.equal(pickup.response.body.version, delivery.request.body.expectedVersion);
+  assert.equal(delivery.request.body.pin, pin);
+  assert.equal(delivery.response.body.orderId, paid.orderId);
+  assert.equal(delivery.response.body.orderState, getExchange('client-delivered').response.body.state);
+  assert.equal(getExchange('rider-offer-lost').response.status, 409);
+
+  for (const status of [401, 403, 404, 409, 422]) {
+    assert.ok(exchanges.some(exchange => exchange.response.status === status), `falta ejemplo ${status}`);
+  }
+});
+
+test('el OpenAPI rechaza datos de entrega fuera de su vista y exige PIN para entregar', () => {
+  const { schemas } = openapi.components;
+  const queue = getExchange('kitchen-queue').response.body;
+  const offer = getExchange('dispatch-offer').response.body;
+  const assignment = getExchange('rider-deliver').response.body;
+  const street = { line: 'Calle Ficticia del Cliente 2', locality: 'Sevilla', postalCode: '41001' };
+  assert.equal(httpValidator(schemas.KitchenOrder)({ ...queue.items[0], deliveryAddress: street }), false);
+  assert.equal(httpValidator(schemas.Offer)({ ...offer, deliveryAddress: street }), false);
+  assert.equal(httpValidator(schemas.Assignment)({ ...assignment, deliveryAddress: street }), false);
+  const command = getExchange('rider-deliver').request.body;
+  const { pin, ...withoutPin } = command;
+  assert.equal(httpValidator(schemas.AssignmentActionRequest)(withoutPin), false);
+  assert.equal(httpValidator(schemas.AssignmentActionRequest)({ ...command, pin: Number(pin) }), false);
+  const late = getExchange('checkout-late-charge').response.body;
+  assert.equal(httpValidator(schemas.Checkout)({ ...late, orderId: '201' }), false);
+  assert.equal(httpValidator(schemas.Checkout)({ ...late, refundStatus: 'NONE' }), false);
+});
+
+test('AsyncAPI es válido y las fixtures son eventos de pedido ordenados y sin PII', async () => {
+  const { document, diagnostics } = await new Parser().parse(asyncSource);
+  assert.ok(document, JSON.stringify(diagnostics));
+  assert.deepEqual(diagnostics.filter(({ severity }) => severity <= 1), []);
+
+  const message = asyncapi.components.messages.OrderEvent;
+  const topic = asyncapi.channels.orderEvents.address;
+  assert.equal(topic, 'orders.events.v1');
+  for (const [index, { key, value }] of events.entries()) {
+    conforms(eventValidator, message.bindings.kafka.key, key, `clave Kafka ${index}`);
+    conforms(eventValidator, message.payload, value, `evento Kafka ${index}`);
+    assert.equal(key, value.aggregateId);
+    assert.equal(value.eventSequence, index + 1);
+    if (index > 0) {
+      assert.equal(key, events[index - 1].key);
+      assert.ok(value.aggregateVersion >= events[index - 1].value.aggregateVersion);
+      assert.ok(Date.parse(value.occurredAt) >= Date.parse(events[index - 1].value.occurredAt));
+    }
+  }
+  assert.equal(new Set(events.map(({ value }) => value.eventId)).size, events.length);
+  assert.equal(events.at(-1).value.aggregateVersion, getExchange('client-delivered').response.body.version);
+  assert.equal(events.at(-1).value.payload.state, getExchange('client-delivered').response.body.state);
+
+  const validEvent = eventValidator(message.payload);
+  const created = events[0].value;
+  assert.equal(validEvent({ ...created, schemaVersion: 2 }), false);
+  assert.equal(validEvent({ ...created, eventType: 'message.created' }), false);
+  assert.equal(validEvent({ ...created, address: 'Dirección ficticia' }), false);
+  for (const { value } of events) {
+    for (const field of ['deliveryAddress', 'latitude', 'text', 'pin', 'paymentUrl', 'customerName']) {
+      const withExtraField = { ...value, payload: { ...value.payload, [field]: 'Dato ficticio' } };
+      assert.equal(validEvent(withExtraField), false, `${value.eventType}: ${field}`);
+    }
+  }
+});

@@ -2,6 +2,13 @@
 
 `/api/v1` es el contrato objetivo para desarrollo en paralelo. Las fixtures son sintéticas y se pueden cargar en dobles; las rutas aún no están disponibles en Spring. El OpenAPI actual se conserva aparte para comprobar la compatibilidad de quienes siguen consumiendo la API existente.
 
+| Archivo | Alcance |
+| --- | --- |
+| [`openapi.yaml`](openapi.yaml) | HTTP objetivo, parámetros, seguridad, operaciones y vistas por actor. |
+| [`asyncapi.yaml`](asyncapi.yaml) | Canal Kafka, clave y esquema de los eventos iniciales. |
+| [`legacy/springdoc.json`](legacy/springdoc.json) | Captura de `/api-docs` de Spring Boot en `4cc800f`, 55 rutas. Solo se normaliza la URL de servidor que springdoc genera a partir de la petición y se ordenan las claves JSON. |
+| [`generated/api-v1.d.ts`](generated/api-v1.d.ts) | Tipos TypeScript generados de OpenAPI: `paths`, `operations` y `components`. |
+
 ## Rutas y convenciones para los consumidores
 
 | Titular | Operación | Ruta |
@@ -25,3 +32,77 @@
 - Kafka: `orders.events.v1` con clave `orderId` (igual a `aggregateId`), `eventId` estable para deduplicar y `eventSequence` creciente por pedido. Los mensajes llevan referencias opacas y estados, sin direcciones, coordenadas, texto libre, PIN, tokens ni datos de pago del proveedor.
 
 La fixture de identidades está en [`fixtures/identities.json`](fixtures/identities.json). Referencias fijas del recorrido: restaurante `"101"`, segundo restaurante `"102"`, pedido `"201"`; cliente `"101"`, cocina `"102"`, despacho `"103"`, soporte `"104"`, riders `"105"`/`"106"`, cocina de la segunda sede `"107"`, admin local `"108"` y admin de plataforma `"109"`. Los IDs solo son únicos dentro de su tipo.
+
+### Ámbitos y vistas de ejemplo
+
+| Rol efectivo | Ámbito | Vista operativa y datos |
+| --- | --- | --- |
+| `CLIENT` | Cuenta propietaria | `CLIENT`: líneas, totales, ventana y reembolso. Puede cotizar, iniciar checkout, cancelar si se permite y ver el PIN durante la entrega. |
+| `KITCHEN` | Membresía de la sede | `KITCHEN`: líneas, plazo de aceptación y acciones de cocina. No recibe destino ni datos de pago. |
+| `DISPATCHER` | Membresía de la sede | `DISPATCH`: estado de despacho, referencia de asignación y ofertas del pedido. Emite ofertas y puede desasignar antes de la recogida. |
+| `SUPPORT` | Membresía de la sede | `SUPPORT`: seguimiento y estado de reembolso. La excepción de entrega requiere caso abierto, motivo y auditoría. |
+| `RIDER` | Oferta propia o asignación autorizada | `RIDER` y recursos de reparto. El destino se entrega durante el encargo al rider vigente; el historial y las ofertas lo omiten. |
+| `RESTAURANT_ADMIN` | Membresía de la sede | Administra catálogo y personal. Puede leer cocina/despacho de su sede con permiso efectivo, sin poderes de plataforma. |
+| `PLATFORM_ADMIN` | Plataforma | Aprovisionamiento y supervisión con auditoría y MFA. La fixture no le concede por defecto permisos para operar un encargo. |
+
+El servidor vuelve a comprobar propiedad, sede, estado y permisos al leer o modificar. Para escribir, usar `availableActions` como indicación y confirmar el resultado con la respuesta. `AUTH-01/02` terminan invitaciones, sesión y revocación; este corte fija la forma de `/me`.
+
+### Puntos de integración entre dominios
+
+- **Cobertura → cotización:** un `addressId` identifica una dirección verificada del cliente. CAT devuelve elegibilidad, causa si está fuera, o tarifa, mínimo y ventana si sirve. ORD vuelve a consultar cobertura al cotizar; no acepta importe ni ventana del cliente.
+- **Checkout ↔ pagos:** ORD persiste el intento y la instantánea, y PAY abre sesión con `checkoutId` como referencia, importe exacto, moneda y plazo de servicio. PAY entrega a ORD un resultado verificado con referencia de cargo opaca, intento, importe, moneda e instante de captura. ORD valida correlación y activa un único pedido o deja `CLOSED_UNFULFILLED` sin `orderId` para tramitar el reembolso. El retorno del proveedor solo provoca reconsulta; no confirma el pago.
+- **Despacho ↔ pedidos:** DSP decide ofertas, asignación y su versión; ORD decide el estado (`PENDING → IN_KITCHEN → READY → ON_DELIVERY → DELIVERED`, con cierres alternativos). La recogida exige `READY`, asignación vigente y ausencia de incidencia bloqueante; DSP valida asignación y PIN y solicita la transición a ORD. La API confirma el resultado después de persistirlo. La huella y `requestId` se conservan al cruzar el límite.
+- **Eventos:** reintentos conservan `eventId`; la versión operativa `aggregateVersion` puede repetirse en eventos distintos del mismo pedido, mientras `eventSequence` siempre avanza. Un consumidor que exige causalidad detecta huecos antes de aplicar efectos. Los esquemas v1 cierran la forma de cada payload; para un cambio incompatible de un evento hay que pactar una versión y convivencia antes de publicarlo.
+
+## Usar las fixtures en un doble
+
+[`fixtures/http.json`](fixtures/http.json) contiene intercambios seleccionables por `name`: `coverage-inside → quote → checkout-start → checkout-paid → kitchen-queue → kitchen-accept → dispatch-offer → rider-accept → kitchen-ready → rider-pickup → client-pin → rider-deliver → client-delivered`. También hay reintento de checkout, cargo tardío sin pedido, sede ajena, rider que pierde la oferta, PIN inválido y versión antigua. [`fixtures/events.json`](fixtures/events.json) contiene las claves y mensajes del mismo pedido.
+
+Importa JSON directamente o usa el cargador en un test Node para obtener el método, URL, parámetros, headers y cuerpo:
+
+```js
+import { getExchange } from './fixtures/load.mjs';
+
+const { actor, request, response } = getExchange('kitchen-queue');
+// Vincula `request` con `response` en tu interceptor para la identidad `actor`.
+```
+
+Selecciona el intercambio por fase: el mismo método y URL puede devolver otro resultado más adelante. `getExchange('me-kitchen')` y los demás nombres `me-<actor>` reproducen `/me`; `no-session` devuelve `401` sin actor. Las horas son fijas (15 de enero de 2030); usa un reloj simulado si calculas vencimientos. El `paymentUrl` apunta a un dominio reservado y el PIN es ficticio. Los intercambios no incluyen credenciales ni simulan escrituras, Stripe, Kafka o autenticación.
+
+## Generar, validar y comparar
+
+Con Node.js 24, desde `contracts/`:
+
+```bash
+npm ci --ignore-scripts
+npm run generate
+npm run check
+```
+
+`check` comprueba que la generación coincide con Git y valida fixtures y esquemas, incluidos parámetros, respuestas sin cuerpo, tipos de error, secuencia Kafka y rechazo de campos personales. Importa los tipos desde `generated/api-v1.d.ts` para tipar tu cliente HTTP; `paths` incluye los parámetros y respuestas por método y ruta.
+
+Para comprobar cambios incompatibles en v1, compara contra la revisión que ya consumen los demás equipos, desde `contracts/`:
+
+```bash
+(
+  set -e
+  base="$(mktemp)"
+  trap 'rm "$base"' EXIT
+  git show HEAD:contracts/openapi.yaml > "$base"
+  npm run check:compat -- "$base" openapi.yaml
+)
+```
+
+El ejemplo compara cambios locales; para una rama ya confirmada, sustituye `HEAD` por el commit base. Compara versiones del mismo contrato: `openapi.yaml` con otra versión de v1; una captura de springdoc con otra captura de springdoc. Los controles de esquema no sustituyen la prueba real de autorización, idempotencia, concurrencia ni integración.
+
+Para recapturar la API actual, arranca el backend local como indica `readme.md` en la raíz y ejecuta:
+
+```bash
+(
+  set -e
+  current="$(mktemp)"
+  trap 'rm "$current"' EXIT
+  npm run capture:legacy -- http://127.0.0.1:8080/api-docs "$current"
+  npm run check:compat -- legacy/springdoc.json "$current"
+)
+```

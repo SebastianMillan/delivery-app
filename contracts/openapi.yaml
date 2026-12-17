@@ -1,0 +1,829 @@
+openapi: 3.1.0
+info:
+  title: Luxury Delivery API objetivo
+  version: 1.0.0
+  description: Contrato BASE-03 para dobles y futura integración; estas rutas no las sirve la API actual.
+security:
+  - webSession: []
+  - mobileBearer: []
+paths:
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Consultar identidad y ámbitos de la sesión
+      responses:
+        '200':
+          description: Identidad y permisos efectivos.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Me'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/coverage/checks:
+    post:
+      operationId: checkCoverage
+      summary: Consultar si una sede sirve una dirección verificada del cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CoverageRequest'}
+      responses:
+        '200':
+          description: Elegibilidad actual; la cotización la comprueba de nuevo.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Coverage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/quotes:
+    post:
+      operationId: createQuote
+      summary: Cotizar la revisión del carrito del cliente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QuoteRequest'}
+      responses:
+        '201':
+          description: Cotización con vigencia, precios y ventana de entrega.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Quote'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/checkouts:
+    post:
+      operationId: createCheckout
+      summary: Crear o recuperar un intento de checkout del cliente
+      description: Una única sesión cobrable por revisión. Los precios se obtienen de la cotización persistida.
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: {$ref: '#/components/schemas/Uuid'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CheckoutRequest'}
+      responses:
+        '200':
+          description: Intento recuperado para la misma clave y petición.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Checkout'}
+        '201':
+          description: Intento creado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Checkout'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/checkouts/{checkoutId}:
+    parameters:
+      - in: path
+        name: checkoutId
+        required: true
+        schema: {$ref: '#/components/schemas/Uuid'}
+    get:
+      operationId: getCheckout
+      summary: Recuperar el intento, el pago y el reembolso del cliente propietario
+      responses:
+        '200':
+          description: Estado confirmado por el servidor, incluso si no existe un pedido.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Checkout'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/orders:
+    get:
+      operationId: listOrders
+      summary: Consultar pedidos visibles para el actor
+      parameters:
+        - {$ref: '#/components/parameters/View'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - in: query
+          name: restaurantId
+          schema: {$ref: '#/components/schemas/ExistingId'}
+        - in: query
+          name: state
+          schema: {$ref: '#/components/schemas/OrderState'}
+      responses:
+        '200':
+          description: Página de la vista pedida, incluso si está vacía.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/orders/{orderId}:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    get:
+      operationId: getOrder
+      summary: Consultar detalle en la vista autorizada
+      parameters:
+        - {$ref: '#/components/parameters/View'}
+      responses:
+        '200':
+          description: Detalle filtrado para el actor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Order'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/orders/{orderId}/actions:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    post:
+      operationId: actOnOrder
+      summary: Ejecutar una acción de cocina o cancelar un pedido propio
+      description: Pedidos aplica la transición con control de versión. Las acciones de reparto se reciben por asignación.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrderActionRequest'}
+      responses:
+        '200':
+          description: Pedido en la vista del rol que ejecutó la acción.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/ClientOrder'}
+                  - {$ref: '#/components/schemas/KitchenOrder'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/orders/{orderId}/offers:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    post:
+      operationId: createOffer
+      summary: Emitir una oferta para un rider disponible desde despacho
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateOfferRequest'}
+      responses:
+        '201':
+          description: Oferta creada, con caducidad fijada por el servidor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Offer'}
+        '200':
+          description: Oferta recuperada para el mismo comando.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Offer'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+    get:
+      operationId: listOrderOffers
+      summary: Consultar ofertas de un pedido desde despacho
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Ofertas visibles para despacho.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OfferPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/rider/availability:
+    put:
+      operationId: updateRiderAvailability
+      summary: Fijar disponibilidad del rider de la sesión
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RiderAvailability'}
+      responses:
+        '200':
+          description: Disponibilidad persistida.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RiderAvailability'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/rider/offers:
+    get:
+      operationId: listMyOffers
+      summary: Consultar ofertas vigentes del rider de la sesión
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Página de ofertas propias sin datos de entrega.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OfferPage'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/rider/offers/{offerId}/actions:
+    parameters:
+      - in: path
+        name: offerId
+        required: true
+        schema: {$ref: '#/components/schemas/Uuid'}
+    post:
+      operationId: actOnOffer
+      summary: Aceptar o rechazar una oferta propia
+      description: La primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OfferActionRequest'}
+      responses:
+        '200':
+          description: Oferta resuelta; si fue aceptada incluye su assignmentId.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Offer'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/rider/assignment:
+    get:
+      operationId: getMyActiveAssignment
+      summary: Recuperar el único encargo activo del rider de la sesión
+      responses:
+        '200':
+          description: Encargo activo.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Assignment'}
+        '204':
+          description: El actor no tiene un encargo activo.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /api/v1/assignments/{assignmentId}:
+    parameters:
+      - {$ref: '#/components/parameters/AssignmentId'}
+    get:
+      operationId: getAssignment
+      summary: Consultar la asignación autenticada de un rider o de su operador
+      description: El destino se entrega solo al rider vigente durante el encargo. Tras revocación el rider anterior no tiene acceso.
+      responses:
+        '200':
+          description: Estado y acciones visibles al actor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Assignment'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/assignments/{assignmentId}/actions:
+    parameters:
+      - {$ref: '#/components/parameters/AssignmentId'}
+    post:
+      operationId: actOnAssignment
+      summary: Operar recogida, entrega o desasignación autorizada
+      description: Recogida requiere pedido READY; entrega requiere PIN o excepción auditada de soporte. Solo se puede desasignar antes de la recogida.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssignmentActionRequest'}
+      responses:
+        '200':
+          description: Resultado confirmado por el servidor.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Assignment'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+        '429': {$ref: '#/components/responses/TooManyAttempts'}
+  /api/v1/orders/{orderId}/delivery-pin:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    get:
+      operationId: getDeliveryPin
+      summary: Consultar el PIN de recepción del pedido propio en ruta
+      responses:
+        '200':
+          description: Código de un solo uso, visible al cliente propietario.
+          headers:
+            Cache-Control:
+              required: true
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeliveryPin'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+components:
+  securitySchemes:
+    webSession:
+      type: apiKey
+      in: cookie
+      name: __Host-luxury-web
+      description: Cookie de sesión web de servidor (HttpOnly, Secure). Las mutaciones requieren protección CSRF; AUTH-02 concreta su transporte.
+    mobileBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de acceso OIDC para la audiencia de la API. AUTH-02 configura emisor y sesión.
+  parameters:
+    OrderId:
+      in: path
+      name: orderId
+      required: true
+      schema: {$ref: '#/components/schemas/ExistingId'}
+    AssignmentId:
+      in: path
+      name: assignmentId
+      required: true
+      schema: {$ref: '#/components/schemas/Uuid'}
+    View:
+      in: query
+      name: view
+      required: true
+      schema: {type: string, enum: [CLIENT, KITCHEN, DISPATCH, RIDER, SUPPORT]}
+    Page:
+      in: query
+      name: page
+      schema: {type: integer, minimum: 0, maximum: 2147483647, default: 0}
+    Size:
+      in: query
+      name: size
+      schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+  responses:
+    Unauthorized:
+      description: Sesión ausente, expirada o inválida.
+      content: &problemContent
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Forbidden:
+      description: El rol o permiso activo no permite esta operación.
+      content: *problemContent
+    NotFound:
+      description: El recurso no existe o no pertenece al ámbito que puede leer el actor.
+      content: *problemContent
+    Conflict:
+      description: Conflicto de versión, estado, revisión o idempotencia. Volver a consultar.
+      content: *problemContent
+    NotApplicable:
+      description: Parámetros o petición que no se pueden aplicar. El código describe la causa accionable.
+      content: *problemContent
+    TooManyAttempts:
+      description: Límite de intentos de entrega agotado.
+      content: *problemContent
+  schemas:
+    ExistingId:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+      description: Identificador decimal opaco de un recurso existente.
+    Uuid: {type: string, format: uuid}
+    Timestamp: {type: string, format: date-time}
+    Version: {type: integer, minimum: 0, maximum: 9007199254740991}
+    MinorUnits: {type: integer, minimum: 0, maximum: 9007199254740991}
+    Currency: {type: string, pattern: '^[A-Z]{3}$', example: EUR}
+    Reason: {type: string, minLength: 1, maxLength: 500}
+    Pin: {type: string, pattern: '^[0-9]{6}$'}
+    Problem:
+      type: object
+      required: [type, title, status, code, traceId]
+      properties:
+        type: {type: string, format: uri-reference}
+        title: {type: string, minLength: 1}
+        status: {type: integer, minimum: 400, maximum: 599}
+        code: {type: string, pattern: '^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$'}
+        traceId: {type: string, pattern: '^[0-9a-f]{32}$'}
+        detail: {type: string}
+    Permission:
+      type: string
+      pattern: '^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$'
+      description: Permiso efectivo; ignorar valores que el cliente no conoce.
+    Me:
+      type: object
+      additionalProperties: false
+      required: [userId, globalRoles, permissions, memberships]
+      properties:
+        userId: {$ref: '#/components/schemas/ExistingId'}
+        globalRoles:
+          type: array
+          uniqueItems: true
+          items: {type: string, enum: [PLATFORM_ADMIN, CLIENT, RIDER]}
+        permissions: &permissionList
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/Permission'}
+        memberships:
+          type: array
+          items: {$ref: '#/components/schemas/Membership'}
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [restaurantId, roles, permissions]
+      properties:
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: {type: string, enum: [RESTAURANT_ADMIN, KITCHEN, DISPATCHER, SUPPORT]}
+        permissions: *permissionList
+    CoverageRequest:
+      type: object
+      additionalProperties: false
+      required: [restaurantId, addressId]
+      properties:
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        addressId: {$ref: '#/components/schemas/Uuid'}
+    Coverage:
+      oneOf:
+        - $ref: '#/components/schemas/Covered'
+        - $ref: '#/components/schemas/NotCovered'
+    Covered:
+      type: object
+      additionalProperties: false
+      required: [eligible, currency, deliveryFeeMinor, minimumSubtotalMinor, window]
+      properties:
+        eligible: {const: true}
+        currency: {$ref: '#/components/schemas/Currency'}
+        deliveryFeeMinor: {$ref: '#/components/schemas/MinorUnits'}
+        minimumSubtotalMinor: {$ref: '#/components/schemas/MinorUnits'}
+        window: {$ref: '#/components/schemas/DeliveryWindow'}
+    NotCovered:
+      type: object
+      additionalProperties: false
+      required: [eligible, reason]
+      properties:
+        eligible: {const: false}
+        reason: {type: string, enum: [OUTSIDE_ZONE, CLOSED, PAUSED]}
+    DeliveryWindow:
+      type: object
+      additionalProperties: false
+      required: [startsAt, endsAt]
+      properties:
+        startsAt: {$ref: '#/components/schemas/Timestamp'}
+        endsAt: {$ref: '#/components/schemas/Timestamp'}
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [cartRevision, addressId]
+      properties:
+        cartRevision: {$ref: '#/components/schemas/Uuid'}
+        addressId: {$ref: '#/components/schemas/Uuid'}
+    Quote:
+      type: object
+      additionalProperties: false
+      required: [quoteId, cartRevision, restaurantId, expiresAt, totals, window]
+      properties:
+        quoteId: {$ref: '#/components/schemas/Uuid'}
+        cartRevision: {$ref: '#/components/schemas/Uuid'}
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        expiresAt: {$ref: '#/components/schemas/Timestamp'}
+        totals: {$ref: '#/components/schemas/Totals'}
+        window: {$ref: '#/components/schemas/DeliveryWindow'}
+    Totals:
+      type: object
+      additionalProperties: false
+      required: [currency, subtotalMinor, deliveryFeeMinor, taxIncludedMinor, totalMinor]
+      properties:
+        currency: {$ref: '#/components/schemas/Currency'}
+        subtotalMinor: {$ref: '#/components/schemas/MinorUnits'}
+        deliveryFeeMinor: {$ref: '#/components/schemas/MinorUnits'}
+        taxIncludedMinor:
+          $ref: '#/components/schemas/MinorUnits'
+          description: Impuesto ya incluido en el subtotal y en la tarifa; no sumar al total.
+        totalMinor: {$ref: '#/components/schemas/MinorUnits'}
+    CheckoutRequest:
+      type: object
+      additionalProperties: false
+      required: [quoteId, cartRevision]
+      properties:
+        quoteId: {$ref: '#/components/schemas/Uuid'}
+        cartRevision: {$ref: '#/components/schemas/Uuid'}
+    RefundStatus: {type: string, enum: [NONE, REFUND_PENDING, REFUNDED, REFUND_FAILED]}
+    CheckoutBase:
+      type: object
+      required: [checkoutId, payBy]
+      properties:
+        checkoutId: {$ref: '#/components/schemas/Uuid'}
+        payBy:
+          $ref: '#/components/schemas/Timestamp'
+          description: Límite de servicio para completar el pago; distinto del vencimiento de la cotización o la sesión del proveedor.
+    Checkout:
+      type: object
+      description: orderId solo identifica un pedido cuando se materializa un pedido operativo.
+      allOf: [{$ref: '#/components/schemas/CheckoutBase'}]
+      unevaluatedProperties: false
+      oneOf:
+        - required: [status, paymentStatus, refundStatus, orderId]
+          properties:
+            status: {const: PENDING_PAYMENT}
+            paymentStatus: {const: PENDING}
+            refundStatus: {const: NONE}
+            orderId: {type: 'null'}
+            paymentUrl: {type: string, format: uri, pattern: '^https://'}
+        - required: [status, paymentStatus, refundStatus, orderId]
+          properties:
+            status: {const: COMPLETED}
+            paymentStatus: {const: CAPTURED}
+            refundStatus: {$ref: '#/components/schemas/RefundStatus'}
+            orderId: {$ref: '#/components/schemas/ExistingId'}
+        - required: [status, paymentStatus, refundStatus, orderId]
+          properties:
+            status: {const: EXPIRED}
+            paymentStatus: {const: EXPIRED}
+            refundStatus: {const: NONE}
+            orderId: {type: 'null'}
+        - required: [status, paymentStatus, refundStatus, orderId]
+          properties:
+            status: {const: FAILED}
+            paymentStatus: {const: FAILED}
+            refundStatus: {const: NONE}
+            orderId: {type: 'null'}
+        - required: [status, paymentStatus, refundStatus, orderId]
+          properties:
+            status: {const: CLOSED_UNFULFILLED}
+            paymentStatus: {const: CAPTURED}
+            refundStatus: {type: string, enum: [REFUND_PENDING, REFUNDED, REFUND_FAILED]}
+            orderId: {type: 'null'}
+    OrderState:
+      type: string
+      enum: [PENDING, IN_KITCHEN, READY, ON_DELIVERY, DELIVERED, CANCELLED, NOT_DELIVERED]
+    OrderBase:
+      type: object
+      required: [orderId, restaurantId, state, version, createdAt, availableActions]
+      properties:
+        orderId: {$ref: '#/components/schemas/ExistingId'}
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        state: {$ref: '#/components/schemas/OrderState'}
+        version: {$ref: '#/components/schemas/Version'}
+        createdAt: {$ref: '#/components/schemas/Timestamp'}
+        availableActions:
+          description: Solo acciones actualmente disponibles al actor; no deducirlas del estado.
+          type: array
+          uniqueItems: true
+          items: {type: string}
+    OrderLine:
+      type: object
+      additionalProperties: false
+      required: [productId, name, quantity]
+      properties:
+        productId: {$ref: '#/components/schemas/ExistingId'}
+        name: {type: string, minLength: 1}
+        quantity: {type: integer, minimum: 1}
+    ClientOrder:
+      type: object
+      allOf: [{$ref: '#/components/schemas/OrderBase'}]
+      unevaluatedProperties: false
+      required: [view, lines, totals, window, refundStatus]
+      properties:
+        view: {const: CLIENT}
+        lines: &orderLines
+          type: array
+          items: {$ref: '#/components/schemas/OrderLine'}
+        totals: {$ref: '#/components/schemas/Totals'}
+        window: {$ref: '#/components/schemas/DeliveryWindow'}
+        refundStatus: {$ref: '#/components/schemas/RefundStatus'}
+        availableActions:
+          type: array
+          items: {const: CANCEL}
+    KitchenOrder:
+      type: object
+      allOf: [{$ref: '#/components/schemas/OrderBase'}]
+      unevaluatedProperties: false
+      required: [view, lines, acceptBy]
+      properties:
+        view: {const: KITCHEN}
+        lines: *orderLines
+        acceptBy: {$ref: '#/components/schemas/Timestamp'}
+        availableActions:
+          type: array
+          items: {type: string, enum: [ACCEPT, REJECT, MARK_READY, DELAY]}
+    DispatchOrder:
+      type: object
+      allOf: [{$ref: '#/components/schemas/OrderBase'}]
+      unevaluatedProperties: false
+      required: [view, dispatchStatus]
+      properties:
+        view: {const: DISPATCH}
+        dispatchStatus: {type: string, enum: [UNASSIGNED, OFFERED, ASSIGNED, CLOSED]}
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+        availableActions:
+          type: array
+          items: {type: string, enum: [CREATE_OFFER, UNASSIGN]}
+    RiderOrder:
+      type: object
+      allOf: [{$ref: '#/components/schemas/OrderBase'}]
+      unevaluatedProperties: false
+      required: [view, assignmentId]
+      properties:
+        view: {const: RIDER}
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+        availableActions:
+          type: array
+          items: {type: string, enum: [PICK_UP, DELIVER, FAIL_DELIVERY]}
+    SupportOrder:
+      type: object
+      allOf: [{$ref: '#/components/schemas/OrderBase'}]
+      unevaluatedProperties: false
+      required: [view, refundStatus]
+      properties:
+        view: {const: SUPPORT}
+        refundStatus: {$ref: '#/components/schemas/RefundStatus'}
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+        availableActions:
+          type: array
+          items: {const: CONFIRM_DELIVERY_EXCEPTION}
+    Order:
+      oneOf:
+        - {$ref: '#/components/schemas/ClientOrder'}
+        - {$ref: '#/components/schemas/KitchenOrder'}
+        - {$ref: '#/components/schemas/DispatchOrder'}
+        - {$ref: '#/components/schemas/RiderOrder'}
+        - {$ref: '#/components/schemas/SupportOrder'}
+    PageBase:
+      type: object
+      required: [page, size, hasNext]
+      properties:
+        page: {type: integer, minimum: 0, maximum: 2147483647}
+        size: {type: integer, minimum: 1, maximum: 100}
+        hasNext: {type: boolean}
+    OrderPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PageBase'}]
+      unevaluatedProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/Order'}
+    Command:
+      type: object
+      required: [requestId, expectedVersion]
+      properties:
+        requestId: {$ref: '#/components/schemas/Uuid'}
+        expectedVersion: {$ref: '#/components/schemas/Version'}
+    OrderActionRequest:
+      type: object
+      allOf: [{$ref: '#/components/schemas/Command'}]
+      unevaluatedProperties: false
+      oneOf:
+        - required: [action]
+          properties:
+            action: {type: string, enum: [ACCEPT, MARK_READY]}
+        - required: [action, reason]
+          properties:
+            action: {type: string, enum: [REJECT, CANCEL]}
+            reason: {$ref: '#/components/schemas/Reason'}
+        - required: [action, reason, delayMinutes]
+          properties:
+            action: {const: DELAY}
+            reason: {$ref: '#/components/schemas/Reason'}
+            delayMinutes: {type: integer, minimum: 1, maximum: 120}
+    RiderAvailability:
+      type: object
+      additionalProperties: false
+      required: [available]
+      properties:
+        available: {type: boolean}
+    CreateOfferRequest:
+      type: object
+      allOf: [{$ref: '#/components/schemas/Command'}]
+      unevaluatedProperties: false
+      required: [riderId]
+      properties:
+        riderId: {$ref: '#/components/schemas/ExistingId'}
+      description: expectedVersion corresponde al pedido.
+    Offer:
+      type: object
+      additionalProperties: false
+      required: [offerId, orderId, riderId, restaurantId, expiresAt, status, version]
+      properties:
+        offerId: {$ref: '#/components/schemas/Uuid'}
+        orderId: {$ref: '#/components/schemas/ExistingId'}
+        riderId: {$ref: '#/components/schemas/ExistingId'}
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        expiresAt: {$ref: '#/components/schemas/Timestamp'}
+        status: {type: string, enum: [PENDING, ACCEPTED, DECLINED, EXPIRED, INVALIDATED]}
+        version: {$ref: '#/components/schemas/Version'}
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+      if:
+        properties: {status: {const: ACCEPTED}}
+      then:
+        required: [assignmentId]
+      else:
+        properties: {assignmentId: false}
+    OfferPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PageBase'}]
+      unevaluatedProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/Offer'}
+    OfferActionRequest:
+      type: object
+      allOf: [{$ref: '#/components/schemas/Command'}]
+      unevaluatedProperties: false
+      required: [action]
+      properties:
+        action: {type: string, enum: [ACCEPT, DECLINE]}
+      description: expectedVersion corresponde a la oferta.
+    AssignmentAction:
+      type: string
+      enum: [PICK_UP, DELIVER, FAIL_DELIVERY, UNASSIGN, CONFIRM_DELIVERY_EXCEPTION]
+    Assignment:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, orderId, riderId, restaurantId, status, orderState, version, availableActions]
+      properties:
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+        orderId: {$ref: '#/components/schemas/ExistingId'}
+        riderId: {$ref: '#/components/schemas/ExistingId'}
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        status: {type: string, enum: [ACTIVE, COMPLETED, FAILED, REVOKED]}
+        orderState: {$ref: '#/components/schemas/OrderState'}
+        version: {$ref: '#/components/schemas/Version'}
+        availableActions:
+          type: array
+          uniqueItems: true
+          items: {$ref: '#/components/schemas/AssignmentAction'}
+        pickupAddress: {$ref: '#/components/schemas/AddressView'}
+        deliveryAddress: {$ref: '#/components/schemas/AddressView'}
+      if:
+        properties: {status: {enum: [COMPLETED, FAILED, REVOKED]}}
+      then:
+        properties:
+          pickupAddress: false
+          deliveryAddress: false
+          availableActions: {maxItems: 0}
+    AddressView:
+      type: object
+      additionalProperties: false
+      required: [line, locality, postalCode]
+      properties:
+        line: {type: string, minLength: 1}
+        locality: {type: string, minLength: 1}
+        postalCode: {type: string, minLength: 1}
+    AssignmentActionRequest:
+      type: object
+      allOf: [{$ref: '#/components/schemas/Command'}]
+      unevaluatedProperties: false
+      description: expectedVersion corresponde a la asignación. Pedidos sigue siendo dueño de la transición operativa.
+      oneOf:
+        - required: [action]
+          properties:
+            action: {const: PICK_UP}
+        - required: [action, pin]
+          properties:
+            action: {const: DELIVER}
+            pin: {$ref: '#/components/schemas/Pin', writeOnly: true}
+        - required: [action, reason]
+          properties:
+            action: {type: string, enum: [FAIL_DELIVERY, UNASSIGN]}
+            reason: {$ref: '#/components/schemas/Reason'}
+        - required: [action, caseId, reason]
+          properties:
+            action: {const: CONFIRM_DELIVERY_EXCEPTION}
+            caseId: {$ref: '#/components/schemas/Uuid'}
+            reason: {$ref: '#/components/schemas/Reason'}
+    DeliveryPin:
+      type: object
+      additionalProperties: false
+      required: [pin, expiresAt]
+      properties:
+        pin: {$ref: '#/components/schemas/Pin'}
+        expiresAt: {$ref: '#/components/schemas/Timestamp'}

@@ -1,0 +1,4924 @@
+{
+  "components": {
+    "schemas": {
+      "AddItem": {
+        "properties": {
+          "productId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "restaurantId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "productId",
+          "restaurantId"
+        ],
+        "type": "object"
+      },
+      "Address": {
+        "properties": {
+          "city": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": "string"
+          },
+          "instructions": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalCode": {
+            "minLength": 1,
+            "pattern": "[0-9]{5}",
+            "type": "string"
+          },
+          "street": {
+            "maxLength": 160,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "postalCode",
+          "street"
+        ],
+        "type": "object"
+      },
+      "AdminDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pin": {
+            "type": "string"
+          },
+          "surnames": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AllergenDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BrowserSession": {
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "profile": {
+            "$ref": "#/components/schemas/Profile"
+          }
+        },
+        "type": "object"
+      },
+      "CatalogEdit": {
+        "properties": {
+          "alcoholic": {
+            "type": "boolean"
+          },
+          "calories": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "drinkSize": {
+            "enum": [
+              "SMALL",
+              "MEDIUM",
+              "LARGE",
+              "EXTRA_LARGE"
+            ],
+            "type": "string"
+          },
+          "image": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "price": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "rating": {
+            "format": "double",
+            "maximum": 5,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CategoryCreateDTO": {
+        "properties": {
+          "description": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "idRestaurant": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "idRestaurant",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CategoryDTO": {
+        "properties": {
+          "activate": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ChangeQuantity": {
+        "properties": {
+          "quantity": {
+            "format": "int32",
+            "maximum": 25,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "revision": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quantity",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "ClientDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "adress": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "surnames": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CreateAdminDTO": {
+        "properties": {
+          "avatar": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "confirmPassword": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "email": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "pin": {
+            "maxLength": 4,
+            "minLength": 4,
+            "type": "string"
+          },
+          "surname": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar",
+          "confirmPassword",
+          "email",
+          "name",
+          "password",
+          "pin",
+          "surname"
+        ],
+        "type": "object"
+      },
+      "CreateAllergenDTO": {
+        "properties": {
+          "description": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "image",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateClientDTO": {
+        "properties": {
+          "address": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "avatar": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "confirmPassword": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "email": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "surname": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address",
+          "avatar",
+          "confirmPassword",
+          "email",
+          "name",
+          "password",
+          "surname"
+        ],
+        "type": "object"
+      },
+      "CreateDrinkDTO": {
+        "properties": {
+          "alcoholic": {
+            "type": "boolean"
+          },
+          "allergensIdList": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "categoryId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "drinkSize": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryId",
+          "description",
+          "drinkSize",
+          "image",
+          "name",
+          "price"
+        ],
+        "type": "object"
+      },
+      "CreateEmployeeDTO": {
+        "properties": {
+          "avatar": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "confirmPassword": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "email": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "idRestaurant": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "isBoss": {
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "surname": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar",
+          "confirmPassword",
+          "email",
+          "idRestaurant",
+          "name",
+          "password",
+          "surname"
+        ],
+        "type": "object"
+      },
+      "CreateFoodDTO": {
+        "properties": {
+          "allergensIdList": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "calories": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "categoryId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "description": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "foodPortion": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "image": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryId",
+          "description",
+          "foodPortion",
+          "image",
+          "name",
+          "price"
+        ],
+        "type": "object"
+      },
+      "CreateOrderDTO": {
+        "properties": {
+          "cart": {
+            "$ref": "#/components/schemas/OrderCart"
+          },
+          "quoteKey": {
+            "minLength": 1,
+            "pattern": "[0-9a-f]{64}",
+            "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cart",
+          "quoteKey",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      "CreateRestaurandDTO": {
+        "properties": {
+          "avatar": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "maximum": 5,
+            "minimum": 0,
+            "type": "number"
+          },
+          "type": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar",
+          "name",
+          "type"
+        ],
+        "type": "object"
+      },
+      "CreateRiderDTO": {
+        "properties": {
+          "avatar": {
+            "minLength": 1,
+            "pattern": "^.+\\.(png|jpg|jpeg)$",
+            "type": "string"
+          },
+          "confirmPassword": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "dni": {
+            "maxLength": 9,
+            "minLength": 9,
+            "pattern": "[0-9]{7,8}[A-Za-z]",
+            "type": "string"
+          },
+          "email": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "location": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 16,
+            "minLength": 8,
+            "pattern": "^(?=.*[a-z])(?=.*[A-Z])(?=.*[@#$%^&+=!_?*]).*$",
+            "type": "string"
+          },
+          "surname": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar",
+          "confirmPassword",
+          "dni",
+          "email",
+          "location",
+          "name",
+          "password",
+          "surname"
+        ],
+        "type": "object"
+      },
+      "CustomerCartDTO": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array"
+          },
+          "postalCode": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "restaurantName": {
+            "type": "string"
+          },
+          "revision": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "CustomerRestaurant": {
+        "properties": {
+          "cuisine": {
+            "type": "string"
+          },
+          "deliveryFee": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "leadMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "location": {
+            "type": "string"
+          },
+          "menu": {
+            "items": {
+              "$ref": "#/components/schemas/MenuItem"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "rating": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "DeliverySettingsDTO": {
+        "properties": {
+          "acceptingOrders": {
+            "type": "boolean"
+          },
+          "closesAt": {
+            "type": "string"
+          },
+          "fee": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "leadMinutes": {
+            "format": "int32",
+            "maximum": 180,
+            "type": "integer"
+          },
+          "opensAt": {
+            "type": "string"
+          },
+          "pickupAddress": {
+            "maxLength": 240,
+            "minLength": 0,
+            "type": "string"
+          },
+          "postalCode": {
+            "minLength": 1,
+            "pattern": "[0-9]{5}",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acceptingOrders",
+          "closesAt",
+          "fee",
+          "leadMinutes",
+          "opensAt",
+          "pickupAddress",
+          "postalCode"
+        ],
+        "type": "object"
+      },
+      "DispatchRider": {
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DrinkDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "allergenList": {
+            "items": {
+              "$ref": "#/components/schemas/ShortAllergenDTO"
+            },
+            "type": "array"
+          },
+          "category": {
+            "type": "string"
+          },
+          "drinkSize": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "EmployeeDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "dni": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "isBoss": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderlistNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "restaurantName": {
+            "type": "string"
+          },
+          "surname": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Event": {
+        "properties": {
+          "action": {
+            "enum": [
+              "CREATED",
+              "ACCEPT",
+              "REJECT",
+              "MARK_READY",
+              "ASSIGN",
+              "UNASSIGN",
+              "ACKNOWLEDGE_ASSIGNMENT",
+              "PICK_UP",
+              "DELIVER",
+              "CANCEL",
+              "REPORT_INCIDENT",
+              "RESOLVE_INCIDENT",
+              "FAIL_DELIVERY",
+              "DELAY",
+              "CONFIRM_REFUND"
+            ],
+            "type": "string"
+          },
+          "actorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "actorRole": {
+            "enum": [
+              "ADMIN",
+              "CLIENT",
+              "EMPLOYEE",
+              "RIDER"
+            ],
+            "type": "string"
+          },
+          "delayMinutes": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paymentStatus": {
+            "enum": [
+              "NOT_TRACKED",
+              "AUTHORIZED",
+              "CAPTURED",
+              "RELEASED",
+              "REFUND_PENDING",
+              "REFUNDED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "riderId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stateOrder": {
+            "enum": [
+              "PENDING",
+              "IN_KITCHEN",
+              "READY",
+              "ON_DELIVERY",
+              "DELIVERED",
+              "CANCELLED",
+              "NOT_DELIVERED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FoodDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "allergenList": {
+            "items": {
+              "$ref": "#/components/schemas/ShortAllergenDTO"
+            },
+            "type": "array"
+          },
+          "calories": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "Item": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "unitPrice": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "JwtUserResponse": {
+        "properties": {
+          "avatar": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "refreshToken": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "token": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "LoginRequest": {
+        "properties": {
+          "password": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 255,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "username"
+        ],
+        "type": "object"
+      },
+      "MenuItem": {
+        "properties": {
+          "allergens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "OrderCart": {
+        "properties": {
+          "deliveryAddress": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "maxItems": 30,
+            "minItems": 0,
+            "type": "array"
+          },
+          "preparationNote": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "restaurantId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deliveryAddress",
+          "items",
+          "restaurantId"
+        ],
+        "type": "object"
+      },
+      "OrderCommand": {
+        "properties": {
+          "action": {
+            "enum": [
+              "CREATED",
+              "ACCEPT",
+              "REJECT",
+              "MARK_READY",
+              "ASSIGN",
+              "UNASSIGN",
+              "ACKNOWLEDGE_ASSIGNMENT",
+              "PICK_UP",
+              "DELIVER",
+              "CANCEL",
+              "REPORT_INCIDENT",
+              "RESOLVE_INCIDENT",
+              "FAIL_DELIVERY",
+              "DELAY",
+              "CONFIRM_REFUND"
+            ],
+            "type": "string"
+          },
+          "delayMinutes": {
+            "format": "int32",
+            "maximum": 180,
+            "type": "integer"
+          },
+          "expectedVersion": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 0,
+            "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "riderId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "action",
+          "expectedVersion",
+          "requestId"
+        ],
+        "type": "object"
+      },
+      "OrderDTO": {
+        "properties": {
+          "acceptBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "acceptanceOverdue": {
+            "type": "boolean"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "availableActions": {
+            "items": {
+              "enum": [
+                "CREATED",
+                "ACCEPT",
+                "REJECT",
+                "MARK_READY",
+                "ASSIGN",
+                "UNASSIGN",
+                "ACKNOWLEDGE_ASSIGNMENT",
+                "PICK_UP",
+                "DELIVER",
+                "CANCEL",
+                "REPORT_INCIDENT",
+                "RESOLVE_INCIDENT",
+                "FAIL_DELIVERY",
+                "DELAY",
+                "CONFIRM_REFUND"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "dateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deliveryAddress": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "deliveryFee": {
+            "type": "number"
+          },
+          "estimatedFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "estimatedUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "incidentOpen": {
+            "type": "boolean"
+          },
+          "incidentReason": {
+            "type": "string"
+          },
+          "nameClient": {
+            "type": "string"
+          },
+          "nameEmploye": {
+            "type": "string"
+          },
+          "nameRider": {
+            "type": "string"
+          },
+          "orderlineDTOList": {
+            "items": {
+              "$ref": "#/components/schemas/OrderlineDTO"
+            },
+            "type": "array"
+          },
+          "paymentStatus": {
+            "enum": [
+              "NOT_TRACKED",
+              "AUTHORIZED",
+              "CAPTURED",
+              "RELEASED",
+              "REFUND_PENDING",
+              "REFUNDED"
+            ],
+            "type": "string"
+          },
+          "pickupAddress": {
+            "type": "string"
+          },
+          "preparationNote": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "restaurantName": {
+            "type": "string"
+          },
+          "riderAcceptedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "riderAssigned": {
+            "type": "boolean"
+          },
+          "riderId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "stateOrder": {
+            "enum": [
+              "PENDING",
+              "IN_KITCHEN",
+              "READY",
+              "ON_DELIVERY",
+              "DELIVERED",
+              "CANCELLED",
+              "NOT_DELIVERED"
+            ],
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OrderQuote": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "deliveryFee": {
+            "type": "number"
+          },
+          "estimatedFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "estimatedUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Item"
+            },
+            "type": "array"
+          },
+          "quoteKey": {
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "OrderlineDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "allergens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "product": {
+            "type": "string"
+          },
+          "productId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quantity": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "unitPrice": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "PageMetadata": {
+        "properties": {
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalElements": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalPages": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PagedModelSummary": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/Summary"
+            },
+            "type": "array"
+          },
+          "page": {
+            "$ref": "#/components/schemas/PageMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "ProductDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "allergenList": {
+            "items": {
+              "$ref": "#/components/schemas/ShortAllergenDTO"
+            },
+            "type": "array"
+          },
+          "category": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "Profile": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "ADMIN",
+                "CLIENT",
+                "EMPLOYEE",
+                "RIDER"
+              ],
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RefreshTokenRequest": {
+        "properties": {
+          "refreshToken": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "refreshToken"
+        ],
+        "type": "object"
+      },
+      "RestaurantDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "categoryDTOList": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryDTO"
+            },
+            "type": "array"
+          },
+          "employeeNumber": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "rating": {
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RiderDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "dni": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "surname": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ShortAllergenDTO": {
+        "properties": {
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Summary": {
+        "properties": {
+          "acceptBy": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "acceptanceOverdue": {
+            "type": "boolean"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "dateTime": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "estimatedUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "incidentOpen": {
+            "type": "boolean"
+          },
+          "paymentStatus": {
+            "enum": [
+              "NOT_TRACKED",
+              "AUTHORIZED",
+              "CAPTURED",
+              "RELEASED",
+              "REFUND_PENDING",
+              "REFUNDED"
+            ],
+            "type": "string"
+          },
+          "restaurantId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "restaurantName": {
+            "type": "string"
+          },
+          "riderAcceptedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "riderAssigned": {
+            "type": "boolean"
+          },
+          "stateOrder": {
+            "enum": [
+              "PENDING",
+              "IN_KITCHEN",
+              "READY",
+              "ON_DELIVERY",
+              "DELIVERED",
+              "CANCELLED",
+              "NOT_DELIVERED"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "TypeCreateDTO": {
+        "properties": {
+          "description": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "name"
+        ],
+        "type": "object"
+      },
+      "TypeDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "UserDTO": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "avatar": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "surnames": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "OpenAPI definition",
+    "version": "v0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/admin": {
+      "post": {
+        "description": "Crea un nuevo administrador y devuelve el recurso creado.",
+        "operationId": "create_10",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdminDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del administrador",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un administrador",
+        "tags": [
+          "Administradores"
+        ]
+      }
+    },
+    "/admin/catalog/{section}/{id}": {
+      "delete": {
+        "operationId": "delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Eliminar definitivamente un registro sin dependencias",
+        "tags": [
+          "admin-catalog-controller"
+        ]
+      },
+      "get": {
+        "operationId": "findEditable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogEdit"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar los datos editables de un registro del catálogo",
+        "tags": [
+          "admin-catalog-controller"
+        ]
+      },
+      "put": {
+        "operationId": "edit_10",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar los datos de un registro del catálogo",
+        "tags": [
+          "admin-catalog-controller"
+        ]
+      }
+    },
+    "/admin/catalog/{section}/{id}/deactivate": {
+      "put": {
+        "operationId": "deactivate_2",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Desactivar un registro conservando sus relaciones",
+        "tags": [
+          "admin-catalog-controller"
+        ]
+      }
+    },
+    "/admin/{id}": {
+      "put": {
+        "description": "Actualiza un administrador existente por su identificador.",
+        "operationId": "edit_9",
+        "parameters": [
+          {
+            "description": "Identificador de la bebida",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdminDTO"
+              }
+            }
+          },
+          "description": "Datos de edición del administrador",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un administrador",
+        "tags": [
+          "Administradores"
+        ]
+      }
+    },
+    "/allergen": {
+      "get": {
+        "description": "Devuelve todos los alérgenos. Si no hay resultados, responde 204.",
+        "operationId": "findAll_6",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AllergenDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de alérgenos",
+        "tags": [
+          "Alergenos"
+        ]
+      },
+      "post": {
+        "description": "Crea un nuevo alérgeno. Devuelve el recurso creado.",
+        "operationId": "create_9",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAllergenDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del alérgeno",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllergenDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un alérgeno",
+        "tags": [
+          "Alergenos"
+        ]
+      }
+    },
+    "/allergen/enable": {
+      "get": {
+        "description": "Devuelve todos los alérgenos activos. Si no hay resultados, responde 204.",
+        "operationId": "findAllByActiveTrue_2",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AllergenDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de alérgenos activos",
+        "tags": [
+          "Alergenos"
+        ]
+      }
+    },
+    "/allergen/{id}": {
+      "delete": {
+        "description": "Activa o desactiva un alérgeno por su identificador. Responde 204 si se activa o desactiva.",
+        "operationId": "deactive_1",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activa o desactiva un alérgeno",
+        "tags": [
+          "Alergenos"
+        ]
+      },
+      "get": {
+        "description": "Recupera un alérgeno por su identificador.",
+        "operationId": "findById_3",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllergenDTO"
+                }
+              }
+            },
+            "description": "Alérgeno encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Detalle de un alérgeno",
+        "tags": [
+          "Alergenos"
+        ]
+      },
+      "put": {
+        "description": "Actualiza un alérgeno existente por su identificador.",
+        "operationId": "edit_8",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAllergenDTO"
+              }
+            }
+          },
+          "description": "Datos a actualizar del alérgeno",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllergenDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un alérgeno",
+        "tags": [
+          "Alergenos"
+        ]
+      }
+    },
+    "/auth/client-registration": {
+      "post": {
+        "operationId": "createUserWithRoleClient",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwtUserResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "operationId": "login_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/JwtUserResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/auth/refresh-token": {
+      "post": {
+        "operationId": "refreshToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Authentication"
+        ]
+      }
+    },
+    "/auth/session/customer/login": {
+      "post": {
+        "operationId": "loginCustomer",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "luxury_session",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Session-Request",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "browser-session-controller"
+        ]
+      }
+    },
+    "/auth/session/login": {
+      "post": {
+        "operationId": "login",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "luxury_session",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Session-Request",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "browser-session-controller"
+        ]
+      }
+    },
+    "/auth/session/logout": {
+      "post": {
+        "operationId": "logout",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "luxury_session",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Session-Request",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "browser-session-controller"
+        ]
+      }
+    },
+    "/auth/session/refresh": {
+      "post": {
+        "operationId": "refresh",
+        "parameters": [
+          {
+            "in": "cookie",
+            "name": "luxury_session",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Session-Request",
+            "schema": {
+              "enum": [
+                "1"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserSession"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "browser-session-controller"
+        ]
+      }
+    },
+    "/cart": {
+      "delete": {
+        "operationId": "clear",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Vaciar el carrito con su revisión actual",
+        "tags": [
+          "Carrito de cliente"
+        ]
+      },
+      "get": {
+        "operationId": "get",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCartDTO"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar el carrito de la cuenta autenticada",
+        "tags": [
+          "Carrito de cliente"
+        ]
+      }
+    },
+    "/cart/items": {
+      "post": {
+        "operationId": "add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCartDTO"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Añadir una unidad de un producto del mismo restaurante",
+        "tags": [
+          "Carrito de cliente"
+        ]
+      }
+    },
+    "/cart/items/{id}": {
+      "put": {
+        "operationId": "change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "exclusiveMinimum": 0,
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeQuantity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerCartDTO"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Cambiar la cantidad; cero elimina el producto. Requiere la revisión actual.",
+        "tags": [
+          "Carrito de cliente"
+        ]
+      }
+    },
+    "/catalog/nearby": {
+      "get": {
+        "operationId": "nearby",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "postalCode",
+            "required": true,
+            "schema": {
+              "pattern": "[0-9]{5}",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CustomerRestaurant"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "summary": "Consultar restaurantes y cartas que reparten en un código postal, sin iniciar sesión",
+        "tags": [
+          "Catálogo público"
+        ]
+      }
+    },
+    "/category": {
+      "get": {
+        "description": "Devuelve todas las categorías. Si no hay resultados, responde 204.",
+        "operationId": "findAll_5",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de categorías",
+        "tags": [
+          "Categorias"
+        ]
+      },
+      "post": {
+        "description": "Crea una nueva categoría. Devuelve el recurso creado.",
+        "operationId": "create_8",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryCreateDTO"
+              }
+            }
+          },
+          "description": "Datos de creación de la categoría",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear una categoría",
+        "tags": [
+          "Categorias"
+        ]
+      }
+    },
+    "/category/enable": {
+      "get": {
+        "description": "Devuelve todas las categorías activos. Si no hay resultados, responde 204.",
+        "operationId": "findAllByActiveTrue_1",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CategoryDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de categorías activas",
+        "tags": [
+          "Categorias"
+        ]
+      }
+    },
+    "/category/{id}": {
+      "delete": {
+        "description": "Activa o desactiva una categoría. Responde 204 si se activa o desactiva.",
+        "operationId": "deactivate_1",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activa o desactiva una categoría",
+        "tags": [
+          "Categorias"
+        ]
+      },
+      "get": {
+        "description": "Recupera una categoría por su identificador.",
+        "operationId": "findById_2",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDTO"
+                }
+              }
+            },
+            "description": "Categoría encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Detalle de una categoría",
+        "tags": [
+          "Categorias"
+        ]
+      },
+      "put": {
+        "description": "Actualiza una categoría existente por su identificador.",
+        "operationId": "edit_7",
+        "parameters": [
+          {
+            "description": "Identificador de la categoría",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CategoryCreateDTO"
+              }
+            }
+          },
+          "description": "Datos a actualizar del alérgeno",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar una categoría",
+        "tags": [
+          "Categorias"
+        ]
+      }
+    },
+    "/client": {
+      "post": {
+        "description": "Crea un nuevo cliente y devuelve el recurso creado.",
+        "operationId": "create_7",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del empleado",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un cliente",
+        "tags": [
+          "Cliente"
+        ]
+      }
+    },
+    "/client/{id}": {
+      "put": {
+        "description": "Actualiza un cliente existente por su identificador.",
+        "operationId": "edit_6",
+        "parameters": [
+          {
+            "description": "Identificador del cliente",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateClientDTO"
+              }
+            }
+          },
+          "description": "Datos de edición del cliente",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un cliente",
+        "tags": [
+          "Cliente"
+        ]
+      }
+    },
+    "/drink": {
+      "get": {
+        "operationId": "findAll_4",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DrinkDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado de bebidas"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar bebidas",
+        "tags": [
+          "Bebidas"
+        ]
+      },
+      "post": {
+        "description": "Crea una nueva bebida y devuelve el recurso creado.",
+        "operationId": "create_6",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDrinkDTO"
+              }
+            }
+          },
+          "description": "Datos de creación de la bebida",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrinkDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear una bebida",
+        "tags": [
+          "Bebidas"
+        ]
+      }
+    },
+    "/drink/{id}": {
+      "put": {
+        "description": "Actualiza una bebida existente por su identificador.",
+        "operationId": "edit_5",
+        "parameters": [
+          {
+            "description": "Identificador de la bebida",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDrinkDTO"
+              }
+            }
+          },
+          "description": "Datos a actualizar de la bebida",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DrinkDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar una bebida",
+        "tags": [
+          "Bebidas"
+        ]
+      }
+    },
+    "/employee": {
+      "post": {
+        "description": "Crea un nuevo empleado y devuelve el recurso creado.",
+        "operationId": "create_5",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployeeDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del empleado",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un empleado",
+        "tags": [
+          "Empleados"
+        ]
+      }
+    },
+    "/employee/{id}": {
+      "put": {
+        "description": "Actualiza un empleado existente por su identificador.",
+        "operationId": "edit_4",
+        "parameters": [
+          {
+            "description": "Identificador del empleado",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployeeDTO"
+              }
+            }
+          },
+          "description": "Datos de edición del empleado",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un empleado",
+        "tags": [
+          "Empleados"
+        ]
+      }
+    },
+    "/food": {
+      "get": {
+        "operationId": "findAll_3",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FoodDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado de alimentos"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar alimentos",
+        "tags": [
+          "Comidas"
+        ]
+      },
+      "post": {
+        "description": "Crea un nuevo alimento y devuelve el recurso creado.",
+        "operationId": "create_4",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFoodDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del alimento",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Petición inválida (validación)"
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Conflicto (duplicado u otras restricciones)"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un alimento",
+        "tags": [
+          "Comidas"
+        ]
+      }
+    },
+    "/food/{id}": {
+      "put": {
+        "description": "Actualiza un alimento existente por su identificador.",
+        "operationId": "edit_3",
+        "parameters": [
+          {
+            "description": "Identificador del alimento",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFoodDTO"
+              }
+            }
+          },
+          "description": "Datos a actualizar del alimento",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          },
+          "400": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Petición inválida (validación)"
+          },
+          "404": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Alimento no encontrado"
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoodDTO"
+                }
+              }
+            },
+            "description": "Conflicto"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un alimento",
+        "tags": [
+          "Comidas"
+        ]
+      }
+    },
+    "/orders": {
+      "get": {
+        "description": "Cliente: propios. Cocina: su restaurante. Repartidor: asignados. Administración: todos.",
+        "operationId": "findAll_2",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING",
+                "IN_KITCHEN",
+                "READY",
+                "ON_DELIVERY",
+                "DELIVERED",
+                "CANCELLED",
+                "NOT_DELIVERED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar los pedidos visibles para la cuenta",
+        "tags": [
+          "Pedidos"
+        ]
+      },
+      "post": {
+        "description": "Reenvía el mismo requestId y los mismos datos si se interrumpe la conexión. El cobro de demo es simulado.",
+        "operationId": "create_3",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Pedido ya creado con esa petición"
+          },
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Pedido creado"
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Cotización modificada o identificador reutilizado con otros datos"
+          },
+          "503": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Cobro no disponible en el entorno"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Confirmar una cotización",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/current": {
+      "get": {
+        "operationId": "findCurrent",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            },
+            "description": "La cuenta no tiene pedidos en curso"
+          },
+          "403": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                }
+              }
+            },
+            "description": "Requiere una cuenta de cliente"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar el pedido no finalizado más reciente de la cuenta de cliente",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/enable": {
+      "get": {
+        "operationId": "findActive_1",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "PENDING",
+                "IN_KITCHEN",
+                "READY",
+                "ON_DELIVERY",
+                "DELIVERED",
+                "CANCELLED",
+                "NOT_DELIVERED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedModelSummary"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar los pedidos activos visibles para la cuenta",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/from-cart": {
+      "post": {
+        "description": "Usa la revisión de GET /cart como requestId. Repite exactamente los mismos datos si se interrumpe la conexión.",
+        "operationId": "createFromCart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Pedido ya creado con esa petición"
+          },
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Pedido creado con pago simulado"
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Carrito o cotización modificados"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Confirmar y vaciar el carrito del cliente",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/quote": {
+      "post": {
+        "description": "Requiere una cuenta de cliente.",
+        "operationId": "quote",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderQuote"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderQuote"
+                }
+              }
+            },
+            "description": "Carta, disponibilidad u horario incompatible"
+          },
+          "422": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderQuote"
+                }
+              }
+            },
+            "description": "Dirección fuera de cobertura"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Validar una cesta y cotizar el pedido",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/restaurants/{id}/delivery-settings": {
+      "get": {
+        "operationId": "deliverySettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliverySettingsDTO"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar la configuración de reparto de un restaurante",
+        "tags": [
+          "Pedidos"
+        ]
+      },
+      "put": {
+        "description": "Horarios en Europe/Madrid. Si apertura y cierre coinciden, admite pedidos todo el día mientras esté habilitado.",
+        "operationId": "editDeliverySettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliverySettingsDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Configurar o pausar el reparto de un restaurante",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/riders": {
+      "get": {
+        "operationId": "dispatchRiders",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DispatchRider"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listar repartidores con cuentas habilitadas para despacho",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/{id}": {
+      "get": {
+        "operationId": "findById_7",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "404": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Pedido inexistente o fuera del ámbito de la cuenta"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar un pedido y su historial visible",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/{id}/actions": {
+      "post": {
+        "description": "Usa la versión del detalle y un requestId por acción. El reintento idéntico no duplica el historial.",
+        "operationId": "act",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Datos de la acción inválidos"
+          },
+          "403": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "La cuenta no puede realizar la acción"
+          },
+          "404": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Pedido inexistente o fuera del ámbito de la cuenta"
+          },
+          "409": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Versión obsoleta, transición no permitida o repartidor no disponible"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Ejecutar una acción de cocina, despacho, reparto o cancelación",
+        "tags": [
+          "Pedidos"
+        ]
+      }
+    },
+    "/orders/{orderId}/orderline": {
+      "get": {
+        "operationId": "findAll_9",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderlineDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar las líneas del pedido visible",
+        "tags": [
+          "Líneas de pedido"
+        ]
+      }
+    },
+    "/orders/{orderId}/orderline/enable": {
+      "get": {
+        "operationId": "findActive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/OrderlineDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar las líneas activas del pedido visible",
+        "tags": [
+          "Líneas de pedido"
+        ]
+      }
+    },
+    "/orders/{orderId}/orderline/{lineId}": {
+      "get": {
+        "operationId": "findById_6",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "lineId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderlineDTO"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Consultar una línea del pedido visible",
+        "tags": [
+          "Líneas de pedido"
+        ]
+      }
+    },
+    "/product": {
+      "get": {
+        "description": "Devuelve todos los productos. Si no hay resultados, responde 204 (sin contenido).",
+        "operationId": "findAll_8",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de productos",
+        "tags": [
+          "Productos"
+        ]
+      }
+    },
+    "/product/enable": {
+      "get": {
+        "description": "Devuelve todos los productos activos. Si no hay resultados, responde 204.",
+        "operationId": "findAllByActivateTrue",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ProductDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de productos activos",
+        "tags": [
+          "Productos"
+        ]
+      }
+    },
+    "/product/{id}": {
+      "delete": {
+        "description": "Activa o desactiva un producto por su identificador. Devuelve 204 si se activa o desactiva correctamente.",
+        "operationId": "deactive_3",
+        "parameters": [
+          {
+            "description": "Identificador del producto",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activa o desactiva un producto",
+        "tags": [
+          "Productos"
+        ]
+      },
+      "get": {
+        "description": "Recupera un producto por su identificador.",
+        "operationId": "findById_5",
+        "parameters": [
+          {
+            "description": "Identificador del producto",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductDTO"
+                }
+              }
+            },
+            "description": "Producto encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Detalle de un producto",
+        "tags": [
+          "Productos"
+        ]
+      }
+    },
+    "/restaurant": {
+      "get": {
+        "description": "Devuelve todos los restaurantes. Si no hay resultados, responde 204.",
+        "operationId": "findAll_1",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestaurantDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de restaurantes",
+        "tags": [
+          "Restaurantes"
+        ]
+      },
+      "post": {
+        "description": "Crea un nuevo restaurante. Devuelve el recurso creado.",
+        "operationId": "create_2",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRestaurandDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del restaurante",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un restaurante",
+        "tags": [
+          "Restaurantes"
+        ]
+      }
+    },
+    "/restaurant/enable": {
+      "get": {
+        "description": "Devuelve todos los restaurantes activos. Si no hay resultados, responde 204.",
+        "operationId": "findAllByActiveTrue",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestaurantDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de restaurantes activos",
+        "tags": [
+          "Restaurantes"
+        ]
+      }
+    },
+    "/restaurant/{id}": {
+      "delete": {
+        "description": "Desactiva un restaurante por su identificador. Responde 204 si se activa o desactiva.",
+        "operationId": "deactivate",
+        "parameters": [
+          {
+            "description": "Identificador del restaurante",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activa o desactiva un restaurante",
+        "tags": [
+          "Restaurantes"
+        ]
+      },
+      "get": {
+        "description": "Recupera un restaurante por su identificador.",
+        "operationId": "findById_1",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantDTO"
+                }
+              }
+            },
+            "description": "Restaurante encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Detalle de un restaurante",
+        "tags": [
+          "Restaurantes"
+        ]
+      },
+      "put": {
+        "description": "Actualiza un restaurante existente por su identificador.",
+        "operationId": "edit_2",
+        "parameters": [
+          {
+            "description": "Identificador del restaurante",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRestaurandDTO"
+              }
+            }
+          },
+          "description": "Datos a actualizar del restaurante",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestaurantDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un restaurante",
+        "tags": [
+          "Restaurantes"
+        ]
+      }
+    },
+    "/rider": {
+      "post": {
+        "description": "Crea un nuevo rider y devuelve el recurso creado.",
+        "operationId": "create_1",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiderDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del empleado",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un rider",
+        "tags": [
+          "Rider"
+        ]
+      }
+    },
+    "/rider/{id}": {
+      "put": {
+        "description": "Actualiza un rider existente por su identificador.",
+        "operationId": "edit_1",
+        "parameters": [
+          {
+            "description": "Identificador del rider",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRiderDTO"
+              }
+            }
+          },
+          "description": "Datos de edición del rider",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un rider",
+        "tags": [
+          "Rider"
+        ]
+      }
+    },
+    "/type": {
+      "get": {
+        "description": "Devuelve todos los tipos. Si no hay resultados, responde 204.",
+        "operationId": "findAll",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TypeDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de tipos",
+        "tags": [
+          "Tipos"
+        ]
+      },
+      "post": {
+        "description": "Crea un nuevo tipo. Devuelve el recurso creado.",
+        "operationId": "create",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypeCreateDTO"
+              }
+            }
+          },
+          "description": "Datos de creación del tipo",
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypeDTO"
+                }
+              }
+            },
+            "description": "Creado",
+            "headers": {
+              "Location": {
+                "description": "URI del recurso creado",
+                "style": "simple"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear un tipo",
+        "tags": [
+          "Tipos"
+        ]
+      }
+    },
+    "/type/enable": {
+      "get": {
+        "description": "Devuelve todos los tipos activos. Si no hay resultados, responde 204.",
+        "operationId": "findAllByActivate_1",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TypeDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de tipos activos",
+        "tags": [
+          "Tipos"
+        ]
+      }
+    },
+    "/type/{id}": {
+      "delete": {
+        "description": "Activa o desactiva un tipo por su identificador. Responde 204 si se activa o desactiva.",
+        "operationId": "deactive",
+        "parameters": [
+          {
+            "description": "Identificador del tipo",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activa o desactiva un tipo",
+        "tags": [
+          "Tipos"
+        ]
+      },
+      "get": {
+        "description": "Recupera un tipo por su identificador.",
+        "operationId": "findById",
+        "parameters": [
+          {
+            "description": "Identificador del alérgeno",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypeDTO"
+                }
+              }
+            },
+            "description": "Tipo encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Detalle de un tipo",
+        "tags": [
+          "Tipos"
+        ]
+      },
+      "put": {
+        "description": "Actualiza un tipo existente por su identificador.",
+        "operationId": "edit",
+        "parameters": [
+          {
+            "description": "Identificador del tipo",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TypeCreateDTO"
+              }
+            }
+          },
+          "description": "Datos a actualizar del tipo",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/TypeDTO"
+                }
+              }
+            },
+            "description": "Actualizado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Editar un tipo",
+        "tags": [
+          "Tipos"
+        ]
+      }
+    },
+    "/usuario": {
+      "get": {
+        "description": "Devuelve todos los usuarios. Si no hay resultados, responde 204 (sin contenido).",
+        "operationId": "findAll_7",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de usuarios",
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/usuario/enable": {
+      "get": {
+        "description": "Devuelve todos los usuarios activos. Si no hay resultados, responde 204.",
+        "operationId": "findAllByActivate",
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserDTO"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Listado recuperado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Listado de usuarios activos",
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    },
+    "/usuario/{id}": {
+      "delete": {
+        "description": "Activa o desactiva un usuario por su identificador. Devuelve 204 si se activa o desactiva correctamente.",
+        "operationId": "deactive_2",
+        "parameters": [
+          {
+            "description": "Identificador del producto",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Eliminado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Activa o desactiva un usuario",
+        "tags": [
+          "Usuarios"
+        ]
+      },
+      "get": {
+        "description": "Recupera un usuario por su identificador.",
+        "operationId": "findById_4",
+        "parameters": [
+          {
+            "description": "Identificador del producto",
+            "example": 1,
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDTO"
+                }
+              }
+            },
+            "description": "Usuario encontrado"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Detalle de un usuario",
+        "tags": [
+          "Usuarios"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "description": "Generated server url",
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "description": "Operaciones CRUD sobre alimentos",
+      "name": "Comidas"
+    },
+    {
+      "description": "Operaciones CRUD sobre bebidas",
+      "name": "Bebidas"
+    },
+    {
+      "description": "Consulta de las líneas confirmadas; no se modifican después de la compra",
+      "name": "Líneas de pedido"
+    },
+    {
+      "description": "Operaciones CRUD sobre empleados",
+      "name": "Empleados"
+    },
+    {
+      "description": "Operaciones CRUD sobre categorías",
+      "name": "Categorias"
+    },
+    {
+      "description": "Compra, cocina, despacho, recogida y entrega",
+      "name": "Pedidos"
+    },
+    {
+      "description": "Operaciones CRUD sobre alérgenos",
+      "name": "Alergenos"
+    },
+    {
+      "description": "Operaciones de consulta y eliminación de productos",
+      "name": "Productos"
+    },
+    {
+      "description": "Operaciones CRUD sobre clientes",
+      "name": "Cliente"
+    },
+    {
+      "description": "Operaciones CRUD sobre tipos",
+      "name": "Tipos"
+    },
+    {
+      "description": "Operaciones CRUD sobre restaurantes",
+      "name": "Restaurantes"
+    },
+    {
+      "description": "Operaciones CRUD sobre administradores",
+      "name": "Administradores"
+    },
+    {
+      "description": "Operaciones CRUD sobre autenticación",
+      "name": "Authentication"
+    },
+    {
+      "description": "Operaciones CRUD sobre riders",
+      "name": "Rider"
+    },
+    {
+      "description": "Operaciones de consulta y eliminación de usuarios",
+      "name": "Usuarios"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+asyncapi: 3.1.0
+info:
+  title: Luxury Delivery · Eventos de pedido
+  version: 1.0.0
+  description: Esquema objetivo BASE-03. No requiere un broker para validar fixtures.
+channels:
+  orderEvents:
+    address: orders.events.v1
+    description: 'Clave Kafka: orderId (aggregateId en el sobre). El orden solo se garantiza por clave.'
+    messages:
+      orderEvent: {$ref: '#/components/messages/OrderEvent'}
+operations:
+  publishOrderEvent:
+    action: send
+    channel: {$ref: '#/channels/orderEvents'}
+    description: Publicación desde outbox tras confirmar la transacción del pedido.
+  consumeOrderEvent:
+    action: receive
+    channel: {$ref: '#/channels/orderEvents'}
+    description: Deduplicar por eventId por consumidor y detectar huecos mediante eventSequence.
+components:
+  messages:
+    OrderEvent:
+      contentType: application/json
+      correlationId:
+        location: '$message.payload#/correlationId'
+      bindings:
+        kafka:
+          bindingVersion: '0.5.0'
+          key: {$ref: '#/components/schemas/OrderId'}
+      payload: {$ref: '#/components/schemas/OrderEvent'}
+  schemas:
+    OrderId:
+      type: string
+      pattern: '^[1-9][0-9]{0,18}$'
+    OrderEvent:
+      type: object
+      additionalProperties: false
+      required: [eventId, eventType, schemaVersion, aggregateId, aggregateVersion, eventSequence, occurredAt, correlationId, payload]
+      properties:
+        eventId: {type: string, format: uuid}
+        eventType: {type: string, enum: [order.created, order.state-changed, dispatch.assignment-accepted, message.created]}
+        schemaVersion: {type: integer, const: 1}
+        aggregateId: {$ref: '#/components/schemas/OrderId'}
+        aggregateVersion: {type: integer, minimum: 0, maximum: 9007199254740991}
+        eventSequence: {type: integer, minimum: 1, maximum: 9007199254740991}
+        occurredAt: {type: string, format: date-time}
+        correlationId: {type: string, format: uuid}
+        payload: {type: object}
+      allOf:
+        - if:
+            properties: {eventType: {const: order.created}}
+          then:
+            properties:
+              payload:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state: {const: PENDING}
+        - if:
+            properties: {eventType: {const: order.state-changed}}
+          then:
+            properties:
+              payload:
+                type: object
+                additionalProperties: false
+                required: [state]
+                properties:
+                  state: {type: string, enum: [IN_KITCHEN, READY, ON_DELIVERY, DELIVERED, CANCELLED, NOT_DELIVERED]}
+        - if:
+            properties: {eventType: {const: dispatch.assignment-accepted}}
+          then:
+            properties:
+              payload:
+                type: object
+                additionalProperties: false
+                required: [assignmentId]
+                properties:
+                  assignmentId: {type: string, format: uuid}
+        - if:
+            properties: {eventType: {const: message.created}}
+          then:
+            properties:
+              payload:
+                type: object
+                additionalProperties: false
+                required: [messageId]
+                properties:
+                  messageId: {type: string, format: uuid}

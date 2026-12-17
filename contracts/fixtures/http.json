@@ -1,0 +1,546 @@
+[
+  {
+    "name": "coverage-inside",
+    "actor": "client",
+    "operationId": "checkCoverage",
+    "body": {"restaurantId": "101", "addressId": "00000000-0000-4000-8000-000000000001"},
+    "response": {
+      "status": 200,
+      "body": {
+        "eligible": true,
+        "currency": "EUR",
+        "deliveryFeeMinor": 250,
+        "minimumSubtotalMinor": 1000,
+        "window": {"startsAt": "2030-01-15T12:40:00Z", "endsAt": "2030-01-15T12:55:00Z"}
+      }
+    }
+  },
+  {
+    "name": "coverage-outside",
+    "actor": "client",
+    "operationId": "checkCoverage",
+    "body": {"restaurantId": "102", "addressId": "00000000-0000-4000-8000-000000000001"},
+    "response": {"status": 200, "body": {"eligible": false, "reason": "OUTSIDE_ZONE"}}
+  },
+  {
+    "name": "quote",
+    "actor": "client",
+    "operationId": "createQuote",
+    "body": {
+      "cartRevision": "00000000-0000-4000-8000-000000000002",
+      "addressId": "00000000-0000-4000-8000-000000000001"
+    },
+    "response": {
+      "status": 201,
+      "body": {
+        "quoteId": "00000000-0000-4000-8000-000000000003",
+        "cartRevision": "00000000-0000-4000-8000-000000000002",
+        "restaurantId": "101",
+        "expiresAt": "2030-01-15T12:05:00Z",
+        "totals": {"currency": "EUR", "subtotalMinor": 2180, "deliveryFeeMinor": 250, "taxIncludedMinor": 221, "totalMinor": 2430},
+        "window": {"startsAt": "2030-01-15T12:40:00Z", "endsAt": "2030-01-15T12:55:00Z"}
+      }
+    }
+  },
+  {
+    "name": "checkout-start",
+    "actor": "client",
+    "operationId": "createCheckout",
+    "parameters": {"header": {"Idempotency-Key": "00000000-0000-4000-8000-000000000004"}},
+    "body": {"quoteId": "00000000-0000-4000-8000-000000000003", "cartRevision": "00000000-0000-4000-8000-000000000002"},
+    "response": {
+      "status": 201,
+      "body": {
+        "checkoutId": "00000000-0000-4000-8000-000000000005",
+        "status": "PENDING_PAYMENT",
+        "paymentStatus": "PENDING",
+        "refundStatus": "NONE",
+        "payBy": "2030-01-15T12:10:00Z",
+        "orderId": null,
+        "paymentUrl": "https://checkout.example.invalid/session/base-03"
+      }
+    }
+  },
+  {
+    "name": "checkout-retry",
+    "actor": "client",
+    "operationId": "createCheckout",
+    "parameters": {"header": {"Idempotency-Key": "00000000-0000-4000-8000-000000000004"}},
+    "body": {"quoteId": "00000000-0000-4000-8000-000000000003", "cartRevision": "00000000-0000-4000-8000-000000000002"},
+    "response": {
+      "status": 200,
+      "body": {
+        "checkoutId": "00000000-0000-4000-8000-000000000005",
+        "status": "PENDING_PAYMENT",
+        "paymentStatus": "PENDING",
+        "refundStatus": "NONE",
+        "payBy": "2030-01-15T12:10:00Z",
+        "orderId": null,
+        "paymentUrl": "https://checkout.example.invalid/session/base-03"
+      }
+    }
+  },
+  {
+    "name": "checkout-paid",
+    "actor": "client",
+    "operationId": "getCheckout",
+    "parameters": {"path": {"checkoutId": "00000000-0000-4000-8000-000000000005"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "checkoutId": "00000000-0000-4000-8000-000000000005",
+        "status": "COMPLETED",
+        "paymentStatus": "CAPTURED",
+        "refundStatus": "NONE",
+        "payBy": "2030-01-15T12:10:00Z",
+        "orderId": "201"
+      }
+    }
+  },
+  {
+    "name": "checkout-late-charge",
+    "actor": "client",
+    "operationId": "getCheckout",
+    "parameters": {"path": {"checkoutId": "00000000-0000-4000-8000-000000000006"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "checkoutId": "00000000-0000-4000-8000-000000000006",
+        "status": "CLOSED_UNFULFILLED",
+        "paymentStatus": "CAPTURED",
+        "refundStatus": "REFUND_PENDING",
+        "payBy": "2030-01-15T12:10:00Z",
+        "orderId": null
+      }
+    }
+  },
+  {
+    "name": "kitchen-queue",
+    "actor": "kitchen",
+    "operationId": "listOrders",
+    "parameters": {"query": {"view": "KITCHEN", "restaurantId": "101", "state": "PENDING", "page": 0, "size": 20}},
+    "response": {
+      "status": 200,
+      "body": {
+        "page": 0,
+        "size": 20,
+        "hasNext": false,
+        "items": [{
+          "orderId": "201",
+          "restaurantId": "101",
+          "view": "KITCHEN",
+          "state": "PENDING",
+          "version": 0,
+          "createdAt": "2030-01-15T12:03:00Z",
+          "acceptBy": "2030-01-15T12:08:00Z",
+          "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
+          "availableActions": ["ACCEPT", "REJECT"]
+        }]
+      }
+    }
+  },
+  {
+    "name": "kitchen-accept",
+    "actor": "kitchen",
+    "operationId": "actOnOrder",
+    "parameters": {"path": {"orderId": "201"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000010", "expectedVersion": 0, "action": "ACCEPT"},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "201",
+        "restaurantId": "101",
+        "view": "KITCHEN",
+        "state": "IN_KITCHEN",
+        "version": 1,
+        "createdAt": "2030-01-15T12:03:00Z",
+        "acceptBy": "2030-01-15T12:08:00Z",
+        "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
+        "availableActions": ["MARK_READY", "DELAY"]
+      }
+    }
+  },
+  {
+    "name": "dispatch-order",
+    "actor": "dispatcher",
+    "operationId": "getOrder",
+    "parameters": {"path": {"orderId": "201"}, "query": {"view": "DISPATCH"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "201",
+        "restaurantId": "101",
+        "view": "DISPATCH",
+        "state": "IN_KITCHEN",
+        "version": 1,
+        "createdAt": "2030-01-15T12:03:00Z",
+        "dispatchStatus": "UNASSIGNED",
+        "availableActions": ["CREATE_OFFER"]
+      }
+    }
+  },
+  {
+    "name": "rider-available",
+    "actor": "rider",
+    "operationId": "updateRiderAvailability",
+    "body": {"available": true},
+    "response": {"status": 200, "body": {"available": true}}
+  },
+  {
+    "name": "other-rider-available",
+    "actor": "secondRider",
+    "operationId": "updateRiderAvailability",
+    "body": {"available": true},
+    "response": {"status": 200, "body": {"available": true}}
+  },
+  {
+    "name": "rider-no-active-assignment",
+    "actor": "rider",
+    "operationId": "getMyActiveAssignment",
+    "response": {"status": 204}
+  },
+  {
+    "name": "dispatch-offer",
+    "actor": "dispatcher",
+    "operationId": "createOffer",
+    "parameters": {"path": {"orderId": "201"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000011", "expectedVersion": 1, "riderId": "105"},
+    "response": {
+      "status": 201,
+      "body": {
+        "offerId": "00000000-0000-4000-8000-000000000007",
+        "orderId": "201",
+        "riderId": "105",
+        "restaurantId": "101",
+        "expiresAt": "2030-01-15T12:07:00Z",
+        "status": "PENDING",
+        "version": 0
+      }
+    }
+  },
+  {
+    "name": "dispatch-other-offer",
+    "actor": "dispatcher",
+    "operationId": "createOffer",
+    "parameters": {"path": {"orderId": "201"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000012", "expectedVersion": 1, "riderId": "106"},
+    "response": {
+      "status": 201,
+      "body": {
+        "offerId": "00000000-0000-4000-8000-000000000008",
+        "orderId": "201",
+        "riderId": "106",
+        "restaurantId": "101",
+        "expiresAt": "2030-01-15T12:07:00Z",
+        "status": "PENDING",
+        "version": 0
+      }
+    }
+  },
+  {
+    "name": "dispatch-offers",
+    "actor": "dispatcher",
+    "operationId": "listOrderOffers",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "page": 0,
+        "size": 20,
+        "hasNext": false,
+        "items": [
+          {"offerId": "00000000-0000-4000-8000-000000000007", "orderId": "201", "riderId": "105", "restaurantId": "101", "expiresAt": "2030-01-15T12:07:00Z", "status": "PENDING", "version": 0},
+          {"offerId": "00000000-0000-4000-8000-000000000008", "orderId": "201", "riderId": "106", "restaurantId": "101", "expiresAt": "2030-01-15T12:07:00Z", "status": "PENDING", "version": 0}
+        ]
+      }
+    }
+  },
+  {
+    "name": "rider-offers",
+    "actor": "rider",
+    "operationId": "listMyOffers",
+    "response": {
+      "status": 200,
+      "body": {
+        "page": 0,
+        "size": 20,
+        "hasNext": false,
+        "items": [{
+          "offerId": "00000000-0000-4000-8000-000000000007",
+          "orderId": "201",
+          "riderId": "105",
+          "restaurantId": "101",
+          "expiresAt": "2030-01-15T12:07:00Z",
+          "status": "PENDING",
+          "version": 0
+        }]
+      }
+    }
+  },
+  {
+    "name": "rider-accept",
+    "actor": "rider",
+    "operationId": "actOnOffer",
+    "parameters": {"path": {"offerId": "00000000-0000-4000-8000-000000000007"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000013", "expectedVersion": 0, "action": "ACCEPT"},
+    "response": {
+      "status": 200,
+      "body": {
+        "offerId": "00000000-0000-4000-8000-000000000007",
+        "orderId": "201",
+        "riderId": "105",
+        "restaurantId": "101",
+        "expiresAt": "2030-01-15T12:07:00Z",
+        "status": "ACCEPTED",
+        "version": 1,
+        "assignmentId": "00000000-0000-4000-8000-000000000009"
+      }
+    }
+  },
+  {
+    "name": "rider-offer-lost",
+    "actor": "secondRider",
+    "operationId": "actOnOffer",
+    "parameters": {"path": {"offerId": "00000000-0000-4000-8000-000000000008"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000014", "expectedVersion": 0, "action": "ACCEPT"},
+    "response": {
+      "status": 409,
+      "body": {"type": "urn:luxury:problem:dispatch:offer-closed", "title": "Oferta cerrada", "status": 409, "code": "dispatch.offer-closed", "traceId": "00000000000000000000000000000001"}
+    }
+  },
+  {
+    "name": "kitchen-ready",
+    "actor": "kitchen",
+    "operationId": "actOnOrder",
+    "parameters": {"path": {"orderId": "201"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000015", "expectedVersion": 1, "action": "MARK_READY"},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "201",
+        "restaurantId": "101",
+        "view": "KITCHEN",
+        "state": "READY",
+        "version": 2,
+        "createdAt": "2030-01-15T12:03:00Z",
+        "acceptBy": "2030-01-15T12:08:00Z",
+        "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
+        "availableActions": []
+      }
+    }
+  },
+  {
+    "name": "rider-active-assignment",
+    "actor": "rider",
+    "operationId": "getMyActiveAssignment",
+    "response": {
+      "status": 200,
+      "body": {
+        "assignmentId": "00000000-0000-4000-8000-000000000009",
+        "orderId": "201",
+        "riderId": "105",
+        "restaurantId": "101",
+        "status": "ACTIVE",
+        "orderState": "READY",
+        "version": 0,
+        "availableActions": ["PICK_UP"],
+        "pickupAddress": {"line": "Calle Ficticia del Restaurante 1", "locality": "Sevilla", "postalCode": "41001"}
+      }
+    }
+  },
+  {
+    "name": "rider-pickup",
+    "actor": "rider",
+    "operationId": "actOnAssignment",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000016", "expectedVersion": 0, "action": "PICK_UP"},
+    "response": {
+      "status": 200,
+      "body": {
+        "assignmentId": "00000000-0000-4000-8000-000000000009",
+        "orderId": "201",
+        "riderId": "105",
+        "restaurantId": "101",
+        "status": "ACTIVE",
+        "orderState": "ON_DELIVERY",
+        "version": 1,
+        "availableActions": ["DELIVER", "FAIL_DELIVERY"],
+        "deliveryAddress": {"line": "Calle Ficticia del Cliente 2", "locality": "Sevilla", "postalCode": "41001"}
+      }
+    }
+  },
+  {
+    "name": "client-pin",
+    "actor": "client",
+    "operationId": "getDeliveryPin",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"pin": "042830", "expiresAt": "2030-01-15T13:00:00Z"}
+    }
+  },
+  {
+    "name": "rider-order-in-transit",
+    "actor": "rider",
+    "operationId": "getOrder",
+    "parameters": {"path": {"orderId": "201"}, "query": {"view": "RIDER"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "201",
+        "restaurantId": "101",
+        "view": "RIDER",
+        "state": "ON_DELIVERY",
+        "version": 3,
+        "createdAt": "2030-01-15T12:03:00Z",
+        "assignmentId": "00000000-0000-4000-8000-000000000009",
+        "availableActions": ["DELIVER", "FAIL_DELIVERY"]
+      }
+    }
+  },
+  {
+    "name": "rider-wrong-pin",
+    "actor": "rider",
+    "operationId": "actOnAssignment",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000017", "expectedVersion": 1, "action": "DELIVER", "pin": "000002"},
+    "response": {
+      "status": 422,
+      "body": {"type": "urn:luxury:problem:delivery:pin-invalid", "title": "PIN inválido", "status": 422, "code": "delivery.pin-invalid", "traceId": "00000000000000000000000000000002"}
+    }
+  },
+  {
+    "name": "rider-deliver",
+    "actor": "rider",
+    "operationId": "actOnAssignment",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000018", "expectedVersion": 1, "action": "DELIVER", "pin": "042830"},
+    "response": {
+      "status": 200,
+      "body": {
+        "assignmentId": "00000000-0000-4000-8000-000000000009",
+        "orderId": "201",
+        "riderId": "105",
+        "restaurantId": "101",
+        "status": "COMPLETED",
+        "orderState": "DELIVERED",
+        "version": 2,
+        "availableActions": []
+      }
+    }
+  },
+  {
+    "name": "client-delivered",
+    "actor": "client",
+    "operationId": "getOrder",
+    "parameters": {"path": {"orderId": "201"}, "query": {"view": "CLIENT"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "201",
+        "restaurantId": "101",
+        "view": "CLIENT",
+        "state": "DELIVERED",
+        "version": 4,
+        "createdAt": "2030-01-15T12:03:00Z",
+        "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
+        "totals": {"currency": "EUR", "subtotalMinor": 2180, "deliveryFeeMinor": 250, "taxIncludedMinor": 221, "totalMinor": 2430},
+        "window": {"startsAt": "2030-01-15T12:40:00Z", "endsAt": "2030-01-15T12:55:00Z"},
+        "refundStatus": "NONE",
+        "availableActions": []
+      }
+    }
+  },
+  {
+    "name": "support-delivered",
+    "actor": "support",
+    "operationId": "getOrder",
+    "parameters": {"path": {"orderId": "201"}, "query": {"view": "SUPPORT"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "201",
+        "restaurantId": "101",
+        "view": "SUPPORT",
+        "state": "DELIVERED",
+        "version": 4,
+        "createdAt": "2030-01-15T12:03:00Z",
+        "assignmentId": "00000000-0000-4000-8000-000000000009",
+        "refundStatus": "NONE",
+        "availableActions": []
+      }
+    }
+  },
+  {
+    "name": "rider-assignment-history",
+    "actor": "rider",
+    "operationId": "getAssignment",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "assignmentId": "00000000-0000-4000-8000-000000000009",
+        "orderId": "201",
+        "riderId": "105",
+        "restaurantId": "101",
+        "status": "COMPLETED",
+        "orderState": "DELIVERED",
+        "version": 2,
+        "availableActions": []
+      }
+    }
+  },
+  {
+    "name": "no-session",
+    "operationId": "getMe",
+    "response": {
+      "status": 401,
+      "body": {"type": "urn:luxury:problem:auth:session-required", "title": "Sesión requerida", "status": 401, "code": "auth.session-required", "traceId": "00000000000000000000000000000003"}
+    }
+  },
+  {
+    "name": "kitchen-cannot-read-pin",
+    "actor": "kitchen",
+    "operationId": "getDeliveryPin",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 403,
+      "body": {"type": "urn:luxury:problem:auth:forbidden", "title": "Operación no permitida", "status": 403, "code": "auth.forbidden", "traceId": "00000000000000000000000000000004"}
+    }
+  },
+  {
+    "name": "kitchen-out-of-scope",
+    "actor": "otherKitchen",
+    "operationId": "getOrder",
+    "parameters": {"path": {"orderId": "201"}, "query": {"view": "KITCHEN"}},
+    "response": {
+      "status": 404,
+      "body": {"type": "urn:luxury:problem:resource:not-found", "title": "Recurso no encontrado", "status": 404, "code": "resource.not-found", "traceId": "00000000000000000000000000000005"}
+    }
+  },
+  {
+    "name": "kitchen-stale-version",
+    "actor": "kitchen",
+    "operationId": "actOnOrder",
+    "parameters": {"path": {"orderId": "201"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000019", "expectedVersion": 0, "action": "MARK_READY"},
+    "response": {
+      "status": 409,
+      "body": {"type": "urn:luxury:problem:order:version-conflict", "title": "Pedido actualizado", "status": 409, "code": "order.version-conflict", "traceId": "00000000000000000000000000000006"}
+    }
+  },
+  {
+    "name": "quote-outside-coverage",
+    "actor": "client",
+    "operationId": "createQuote",
+    "body": {
+      "cartRevision": "00000000-0000-4000-8000-000000000002",
+      "addressId": "00000000-0000-4000-8000-000000000020"
+    },
+    "response": {
+      "status": 422,
+      "body": {"type": "urn:luxury:problem:coverage:outside-zone", "title": "Dirección fuera de cobertura", "status": 422, "code": "coverage.outside-zone", "traceId": "00000000000000000000000000000007"}
+    }
+  }
+]
