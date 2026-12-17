@@ -134,7 +134,9 @@ public class OrderService {
         switch (command.action()) {
             case ACCEPT -> {
                 order.setEmployee((Employee) scope.user());
-                order.setPaymentStatus(PaymentStatus.CAPTURED);
+                if (order.getPaymentStatus() == PaymentStatus.AUTHORIZED) {
+                    order.setPaymentStatus(PaymentStatus.CAPTURED);
+                }
                 order.setStateOrder(StateOrder.IN_KITCHEN);
             }
             case REJECT, CANCEL -> close(order, StateOrder.CANCELLED);
@@ -202,7 +204,9 @@ public class OrderService {
         boolean incident = order.getOpenIncident() != null;
         boolean beforePickup = !state.isClosed() && state != StateOrder.ON_DELIVERY;
         return switch (action) {
-            case ACCEPT -> state == StateOrder.PENDING && order.getPaymentStatus() == PaymentStatus.AUTHORIZED && !incident;
+            case ACCEPT -> state == StateOrder.PENDING && !incident
+                    && (order.getPaymentStatus() == PaymentStatus.AUTHORIZED
+                    || (order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.CAPTURED));
             case REJECT -> state == StateOrder.PENDING;
             case MARK_READY -> state == StateOrder.IN_KITCHEN && !incident;
             case ASSIGN -> state == StateOrder.IN_KITCHEN || state == StateOrder.READY;
@@ -217,7 +221,8 @@ public class OrderService {
             case FAIL_DELIVERY -> state == StateOrder.ON_DELIVERY && incident;
             case DELAY -> !state.isClosed() && order.getEstimatedUntil() != null
                     && (role == UserRole.ADMIN || beforePickup);
-            case CONFIRM_REFUND -> state.isClosed() && order.getPaymentStatus() == PaymentStatus.REFUND_PENDING;
+            case CONFIRM_REFUND -> !order.isVerifiedPayment() && state.isClosed()
+                    && order.getPaymentStatus() == PaymentStatus.REFUND_PENDING;
             case CREATED -> false;
         };
     }

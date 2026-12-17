@@ -1,14 +1,21 @@
 package com.deliverysl.luxurydelivery.order;
 
 import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage.VerifiedPoint;
+import com.deliverysl.luxurydelivery.events.OrderEventJson;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver.VerifiedAddress;
+import com.deliverysl.luxurydelivery.order.exception.OrderWorkflowException;
+import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort;
+import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort.PaymentTarget;
+import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort.VerifiedCapture;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -18,6 +25,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -58,6 +66,9 @@ class PostgresCheckoutTests {
     @Autowired private UserRepository users;
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
+    @Autowired private CheckoutPaymentPort payments;
+    @Autowired private OrderEventJson eventJson;
+    @Autowired private TransactionTemplate transactions;
     @MockitoBean private VerifiedAddressResolver addresses;
     @MockitoBean private InstantSource checkoutTime;
 
@@ -222,21 +233,186 @@ class PostgresCheckoutTests {
                 .andExpect(jsonPath("$.status").value("EXPIRED"));
     }
 
-    @Test
-    void readsARefundWithoutAnOperationalOrder() throws Exception {
-        UUID checkoutId = id(body(start(customer, createQuote(), revision, UUID.randomUUID())
-                .andExpect(status().isCreated())), "checkoutId");
-        // Fixture for the state ORD-02/PAY will write only after verifying a capture.
-        jdbc.sql("""
-                UPDATE checkout_attempt SET status = 'CLOSED_UNFULFILLED', refund_status = 'REFUND_PENDING'
-                WHERE id = :id
-                """).param("id", checkoutId).update();
-        when(checkoutTime.instant()).thenReturn(NOW.plusSeconds(601));
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void recordsARefundWithoutAnOperationalOrderWhenPaymentOrFulfillmentIsLate(boolean windowElapsed) throws Exception {
+        UUID checkoutId = startCheckout();
+        PaymentTarget target = payments.prepare(checkoutId);
+        assertThat(payments.prepare(checkoutId)).isEqualTo(target);
+
+        when(checkoutTime.instant()).thenReturn(windowElapsed ? NOW.plusSeconds(2400) : target.payBy());
+        read(customer, checkoutId).andExpect(jsonPath("$.status").value("PENDING_PAYMENT"));
+        start(customer, createQuote(), revision, UUID.randomUUID()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("checkout.revision-in-use"));
+        VerifiedCapture evidence = capture(target, windowElapsed ? target.payBy().minusSeconds(1) : target.payBy());
+        var result = payments.confirm(evidence);
+        assertThat(result.orderId()).isNull();
+        assertThat(result.refundPending()).isTrue();
+        assertThat(payments.confirm(evidence)).isEqualTo(result);
         read(customer, checkoutId).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED_UNFULFILLED"))
                 .andExpect(jsonPath("$.paymentStatus").value("CAPTURED"))
                 .andExpect(jsonPath("$.refundStatus").value("REFUND_PENDING"))
                 .andExpect(jsonPath("$.orderId").value(nullValue()));
+        assertThat(jdbc.sql("""
+                SELECT charge_reference, captured_amount_minor, captured_currency
+                FROM checkout_attempt WHERE id = :id
+                """).param("id", checkoutId).query().singleRow())
+                .containsEntry("charge_reference", evidence.chargeReference())
+                .containsEntry("captured_amount_minor", 2430L)
+                .containsEntry("captured_currency", "EUR");
+        assertThat(orderCount(checkoutId)).isZero();
+        assertThat(eventCount(checkoutId)).isZero();
+        assertCart(revision, 2);
+    }
+
+    @Test
+    void createsAPaidOrderFromTheFrozenQuoteAndAppendsOneVerifiedEvent() throws Exception {
+        long allergen = jdbc.sql("INSERT INTO allergen (name, active) VALUES ('Soja original', true) RETURNING id")
+                .query(Long.class).single();
+        jdbc.sql("INSERT INTO product_allergen VALUES (:product, :allergen)")
+                .param("product", productId).param("allergen", allergen).update();
+        UUID checkoutId = startCheckout();
+        PaymentTarget target = payments.prepare(checkoutId);
+        assertThat(target.amountMinor()).isEqualTo(2430);
+        assertThat(target.currency()).isEqualTo("EUR");
+        productChange("name = 'Plato nuevo', price = 99.99");
+        jdbc.sql("UPDATE allergen SET name = 'Soja nueva' WHERE id = :id").param("id", allergen).update();
+        setAddress("Dirección nueva", new VerifiedPoint(2, 1));
+
+        Instant processedAt = target.payBy().plusSeconds(2);
+        when(checkoutTime.instant()).thenReturn(processedAt);
+        VerifiedCapture evidence = capture(target, target.payBy().minusSeconds(1));
+        var result = payments.confirm(evidence);
+        assertThat(result.refundPending()).isFalse();
+        assertThat(payments.confirm(evidence)).isEqualTo(result);
+        assertThat(orderCount(checkoutId)).isOne();
+        long orderId = result.orderId();
+        read(customer, checkoutId).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.paymentStatus").value("CAPTURED"))
+                .andExpect(jsonPath("$.orderId").value(Long.toString(orderId)));
+        mvc.perform(get("/orders/{id}", orderId).header(AUTHORIZATION, customer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(24.30))
+                .andExpect(jsonPath("$.orderlineDTOList[0].product").value("Plato de prueba"))
+                .andExpect(jsonPath("$.orderlineDTOList[0].unitPrice").value(10.90))
+                .andExpect(jsonPath("$.orderlineDTOList[0].allergens[0]").value("Soja original"))
+                .andExpect(jsonPath("$.deliveryAddress.street").value("Dirección de prueba"))
+                .andExpect(jsonPath("$.history[0].action").value("CREATED"))
+                .andExpect(jsonPath("$.history.length()").value(1));
+        mvc.perform(get("/cart").header(AUTHORIZATION, customer)).andExpect(jsonPath("$.items").isEmpty());
+        assertThat(eventCount(checkoutId)).isOne();
+        var event = eventJson.read(jdbc.sql("""
+                SELECT envelope::text FROM order_event_outbox WHERE aggregate_id = :id
+                """).param("id", Long.toString(orderId)).query(String.class).single());
+        assertThat(event.eventType()).isEqualTo("order.created");
+        assertThat(event.schemaVersion()).isOne();
+        assertThat(event.aggregateId()).isEqualTo(Long.toString(orderId));
+        assertThat(event.aggregateVersion()).isZero();
+        assertThat(event.eventSequence()).isOne();
+        assertThat(event.correlationId()).isEqualTo(checkoutId);
+        assertThat(event.payload()).isEqualTo(json.createObjectNode().put("state", "PENDING"));
+    }
+
+    @Test
+    void kitchenCanAcceptAnAlreadyPaidOrderAndTheLegacyRefundCommandCannotConfirmIt() throws Exception {
+        UUID checkoutId = startCheckout();
+        long orderId = payments.confirm(capture(payments.prepare(checkoutId), NOW)).orderId();
+        long kitchen = seedUser(UserRole.EMPLOYEE);
+        send("/orders/" + orderId + "/actions", bearer(kitchen),
+                Map.of("action", "ACCEPT", "requestId", UUID.randomUUID(), "expectedVersion", 0))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stateOrder").value("IN_KITCHEN"))
+                .andExpect(jsonPath("$.paymentStatus").value("CAPTURED"));
+
+        String admin = bearer(seedUser(UserRole.ADMIN));
+        send("/orders/" + orderId + "/actions", admin, Map.of(
+                "action", "CANCEL", "requestId", UUID.randomUUID(), "expectedVersion", 1, "reason", "Cierre de prueba"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.paymentStatus").value("REFUND_PENDING"));
+        send("/orders/" + orderId + "/actions", admin,
+                Map.of("action", "CONFIRM_REFUND", "requestId", UUID.randomUUID(), "expectedVersion", 2))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("order.invalid-transition"));
+    }
+
+    @Test
+    void rejectsWrongCorrelationAmountCurrencyAndSecondCaptureForTheSameAttempt() throws Exception {
+        UUID checkoutId = startCheckout();
+        PaymentTarget target = payments.prepare(checkoutId);
+        String charge = "sandbox:charge-" + UUID.randomUUID();
+        var evidence = new VerifiedCapture(checkoutId, target.paymentReference(), charge, 2430, "EUR", NOW);
+        assertCaptureRejected(new VerifiedCapture(checkoutId, UUID.randomUUID(), charge, 2430, "EUR", NOW),
+                "checkout.payment-mismatch");
+        assertCaptureRejected(new VerifiedCapture(checkoutId, target.paymentReference(), charge, 2429, "EUR", NOW),
+                "checkout.amount-mismatch");
+        assertCaptureRejected(new VerifiedCapture(checkoutId, target.paymentReference(), charge, 2430, "USD", NOW),
+                "checkout.amount-mismatch");
+        assertCaptureRejected(new VerifiedCapture(checkoutId, target.paymentReference(), charge, 2430, "EUR",
+                NOW.minusSeconds(1)), "checkout.capture-invalid");
+        assertThat(orderCount(checkoutId)).isZero();
+        assertThat(eventCount(checkoutId)).isZero();
+        assertCart(revision, 2);
+        payments.confirm(evidence);
+        assertCaptureRejected(capture(target, NOW), "checkout.capture-conflict");
+        assertThat(orderCount(checkoutId)).isOne();
+    }
+
+    @Test
+    void serializesConcurrentCaptureReplaysAndKeepsTheNewCartRevision() throws Exception {
+        UUID checkoutId = startCheckout();
+        var evidence = capture(payments.prepare(checkoutId), NOW);
+        UUID newer = editCart();
+        var barrier = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return payments.confirm(evidence);
+            });
+            var second = pool.submit(() -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return payments.confirm(evidence);
+            });
+            assertThat(first.get(15, TimeUnit.SECONDS)).isEqualTo(second.get(15, TimeUnit.SECONDS));
+        }
+        assertThat(orderCount(checkoutId)).isOne();
+        assertThat(eventCount(checkoutId)).isOne();
+        assertCart(newer, 3);
+    }
+
+    @Test
+    void rollsBackCaptureCheckoutOrderAndOutboxTogetherAndCanRetry() throws Exception {
+        UUID checkoutId = startCheckout();
+        var evidence = capture(payments.prepare(checkoutId), NOW);
+        transactions.executeWithoutResult(transaction -> {
+            var result = payments.confirm(evidence);
+            assertThat(result.orderId()).isNotNull();
+            assertThat(eventCount(checkoutId)).isOne();
+            transaction.setRollbackOnly();
+        });
+        assertThat(orderCount(checkoutId)).isZero();
+        assertThat(eventCount(checkoutId)).isZero();
+        assertCart(revision, 2);
+        read(customer, checkoutId).andExpect(jsonPath("$.status").value("PENDING_PAYMENT"));
+        assertThat(payments.confirm(evidence).orderId()).isNotNull();
+        assertThat(orderCount(checkoutId)).isOne();
+        assertThat(eventCount(checkoutId)).isOne();
+    }
+
+    @Test
+    void oneProviderChargeCannotPayDifferentAttemptsEvenWithMatchingSnapshots() throws Exception {
+        UUID firstId = startCheckout();
+        VerifiedCapture evidence = capture(payments.prepare(firstId), NOW);
+        payments.confirm(evidence);
+
+        revision = editCart();
+        revision = editCart();
+        UUID secondId = startCheckout();
+        PaymentTarget secondTarget = payments.prepare(secondId);
+        var duplicate = new VerifiedCapture(secondId, secondTarget.paymentReference(), evidence.chargeReference(),
+                evidence.amountMinor(), evidence.currency(), evidence.capturedAt());
+        assertThatThrownBy(() -> payments.confirm(duplicate)).hasStackTraceContaining("checkout_unique_charge");
+        assertThat(orderCount(firstId)).isOne();
+        assertThat(orderCount(secondId)).isZero();
+        assertThat(eventCount(secondId)).isZero();
+        assertCart(revision, 2);
     }
 
     @Test
@@ -272,6 +448,37 @@ class PostgresCheckoutTests {
     private void changed(UUID quoteId) throws Exception {
         start(customer, quoteId, revision, UUID.randomUUID()).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("quote.changed"));
+    }
+
+    private UUID startCheckout() throws Exception {
+        return id(body(start(customer, createQuote(), revision, UUID.randomUUID())
+                .andExpect(status().isCreated())), "checkoutId");
+    }
+
+    private static VerifiedCapture capture(PaymentTarget target, Instant capturedAt) {
+        return new VerifiedCapture(target.checkoutId(), target.paymentReference(), "sandbox:charge-" + UUID.randomUUID(),
+                target.amountMinor(), target.currency(), capturedAt);
+    }
+
+    private void assertCaptureRejected(VerifiedCapture capture, String code) {
+        assertThatThrownBy(() -> payments.confirm(capture)).isInstanceOfSatisfying(OrderWorkflowException.class,
+                error -> assertThat(error.getCode()).isEqualTo(code));
+    }
+
+    private long orderCount(UUID checkoutId) {
+        return jdbc.sql("SELECT count(*) FROM orders WHERE checkout_id = :id")
+                .param("id", checkoutId).query(Long.class).single();
+    }
+
+    private long eventCount(UUID checkoutId) {
+        return jdbc.sql("SELECT count(*) FROM order_event_outbox WHERE envelope->>'correlationId' = :id")
+                .param("id", checkoutId.toString()).query(Long.class).single();
+    }
+
+    private void assertCart(UUID expectedRevision, int quantity) throws Exception {
+        mvc.perform(get("/cart").header(AUTHORIZATION, customer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(expectedRevision.toString()))
+                .andExpect(jsonPath("$.items[0].quantity").value(quantity));
     }
 
     private ResultActions quote() throws Exception {
@@ -329,8 +536,19 @@ class PostgresCheckoutTests {
     private long seedUser(UserRole role) {
         long userId = jdbc.sql("INSERT INTO usuario (username, active) VALUES (:name, true) RETURNING id")
                 .param("name", UUID.randomUUID().toString()).query(Long.class).single();
-        String table = role == UserRole.CLIENT ? "client" : "admin";
-        jdbc.sql("INSERT INTO " + table + " (id) VALUES (:id)").param("id", userId).update();
+        switch (role) {
+            case CLIENT -> jdbc.sql("INSERT INTO client (id) VALUES (:id)").param("id", userId).update();
+            case ADMIN -> jdbc.sql("INSERT INTO admin (id) VALUES (:id)").param("id", userId).update();
+            case EMPLOYEE -> {
+                jdbc.sql("INSERT INTO employee (id, is_boss, restaurant_id) VALUES (:id, false, :restaurant)")
+                        .param("id", userId).param("restaurant", restaurantId).update();
+                jdbc.sql("""
+                        INSERT INTO restaurant_membership (id, user_id, restaurant_id, role)
+                        VALUES (gen_random_uuid(), :id, :restaurant, 'KITCHEN')
+                        """).param("id", userId).param("restaurant", restaurantId).update();
+            }
+            default -> throw new IllegalArgumentException("Role not used by checkout fixtures");
+        }
         jdbc.sql("INSERT INTO user_roles VALUES (:id, :role)").param("id", userId).param("role", role.ordinal()).update();
         return userId;
     }

@@ -15,6 +15,7 @@ import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -93,6 +94,12 @@ public class CustomerCartService {
             throw changed();
         }
         carts.delete(cart);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void consumeIfCurrent(Client lockedCustomer, UUID revision) {
+        carts.findById(lockedCustomer.getId()).filter(cart -> cart.getRevision().equals(revision))
+                .ifPresent(carts::delete);
     }
 
     private Client lock(Client customer) {

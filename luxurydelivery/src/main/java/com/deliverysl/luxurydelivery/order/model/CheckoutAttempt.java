@@ -1,6 +1,8 @@
 package com.deliverysl.luxurydelivery.order.model;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -41,6 +43,11 @@ public class CheckoutAttempt {
     @Column(nullable = false, length = 24)
     private RefundStatus refundStatus;
     private Long orderId;
+    @Column(unique = true)
+    private UUID paymentReference;
+    private Instant paymentRequestedAt;
+    @Embedded
+    private Capture capture;
 
     public CheckoutAttempt(CheckoutQuote quote, UUID idempotencyKey, String fingerprint, Instant payBy) {
         this.id = UUID.randomUUID();
@@ -55,10 +62,32 @@ public class CheckoutAttempt {
     }
 
     public void expireWithoutProvider(Instant now) {
-        if (status == Status.PENDING_PAYMENT && !now.isBefore(payBy)) {
+        if (status == Status.PENDING_PAYMENT && paymentReference == null && !now.isBefore(payBy)) {
             status = Status.EXPIRED;
         }
     }
+
+    public void preparePayment(Instant now) {
+        if (paymentReference == null) {
+            paymentReference = UUID.randomUUID();
+            paymentRequestedAt = now;
+        }
+    }
+
+    public void applyCapture(Capture evidence, Long createdOrderId) {
+        this.capture = evidence;
+        this.orderId = createdOrderId;
+        if (createdOrderId == null) {
+            status = Status.CLOSED_UNFULFILLED;
+            refundStatus = RefundStatus.REFUND_PENDING;
+        } else {
+            status = Status.COMPLETED;
+        }
+    }
+
+    @Embeddable
+    public record Capture(@Column(length = 200, unique = true) String chargeReference, Instant capturedAt,
+                          Long capturedAmountMinor, @Column(length = 3) String capturedCurrency) {}
 
     @Getter
     @RequiredArgsConstructor

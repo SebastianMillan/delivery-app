@@ -51,8 +51,16 @@ public class CheckoutQuote {
     }
 
     public record Snapshot(VerifiedAddress address, String pickupAddress, List<Line> lines, Totals totals,
-                           String zoneVersion, long minimumSubtotalMinor, int leadMinutes) {}
+                           String zoneVersion, long minimumSubtotalMinor, int leadMinutes) {
+        public Snapshot {
+            lines = List.copyOf(lines);
+        }
+    }
 
     public record Line(Long productId, String name, String description, String variant, int quantity,
-                       long unitPriceMinor, long subtotalMinor, List<String> allergens) {}
+                       long unitPriceMinor, long subtotalMinor, List<String> allergens) {
+        public Line {
+            allergens = List.copyOf(allergens);
+        }
+    }
 }

@@ -11,6 +11,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -52,6 +53,9 @@ public class Order extends ActivableEntity {
 
     @Enumerated(EnumType.STRING)
     private PaymentStatus paymentStatus;
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean verifiedPayment;
 
     private Instant createDate;
     private Instant acceptBy;
