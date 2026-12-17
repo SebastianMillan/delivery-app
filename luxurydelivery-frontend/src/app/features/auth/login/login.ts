@@ -43,10 +43,10 @@ export class Login {
     ).subscribe({
       next: (profile) => {
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-        const canReturn = returnUrl && /^\/(?:dashboard|profile|products|management\/[a-z]+)$/.test(returnUrl);
+        const canReturn = returnUrl && /^\/(?:carta|dashboard|profile|products|management\/[a-z]+)$/.test(returnUrl);
         const destination = profile.roles.includes('ADMIN')
           ? canReturn ? returnUrl : '/dashboard'
-          : '/profile';
+          : returnUrl === '/profile' ? '/profile' : '/carta';
         this.form.controls.password.reset();
         void this.router.navigateByUrl(destination, { replaceUrl: true });
       },

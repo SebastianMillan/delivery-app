@@ -1,7 +1,11 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { catchError, throwError } from 'rxjs';
 
+export const PRESERVE_HTTP_ERROR = new HttpContextToken(() => false);
+
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
+  if (req.context.get(PRESERVE_HTTP_ERROR)) return next(req);
+
   return next(req).pipe(
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse) {

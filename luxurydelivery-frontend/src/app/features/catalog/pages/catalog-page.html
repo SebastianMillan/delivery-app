@@ -1,0 +1,204 @@
+<header class="mb-6 gap-5 rounded-xl border border-admin-gold/20 bg-admin-panel p-5 sm:flex sm:items-end sm:justify-between sm:p-7">
+  <div>
+    <p class="admin-eyebrow">Administración de restaurante</p>
+    <h1 class="mt-2 font-display text-4xl text-admin-ivory">Carta por sede</h1>
+    <p class="mt-2 max-w-prose text-slate-300">Gestiona los platos y su disponibilidad en la carta pública.</p>
+  </div>
+  <label for="catalog-site" class="admin-field mt-5 sm:mt-0 sm:min-w-52">
+    Sede
+    <select id="catalog-site" class="admin-input" [value]="siteId()" [disabled]="!!pending()" #siteSelect
+      (change)="selectSite(siteSelect.value)">
+      @for (id of siteIds(); track id) {
+        <option [value]="id" [selected]="id === siteId()">{{ sites().get(id)?.name ?? 'Sede #' + id }}</option>
+      }
+    </select>
+  </label>
+</header>
+
+<p role="status" class="feedback text-admin-gold">{{ notice() }}</p>
+<p role="alert" class="feedback text-rose-200">{{ actionError() }}</p>
+
+@if (!site() && !sitesLoading()) {
+  <p class="mb-2 text-slate-200">No se pudieron cargar los datos de esta sede. La carta queda en modo lectura.</p>
+  <button type="button" class="catalog-button mb-4" (click)="loadSiteDetails()">Recargar datos de las sedes</button>
+} @else if (site()?.active === false) {
+  <p class="mb-4 text-slate-200">Esta sede está de baja. Puedes consultar su carta, pero no modificarla.</p>
+}
+
+<section class="rounded-xl border border-white/10 bg-admin-rail p-5 sm:p-6" aria-labelledby="catalog-products">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 #productsHeading id="catalog-products" tabindex="-1" class="admin-focus font-display text-2xl text-admin-ivory">Productos de la carta</h2>
+    @if (site()?.active) {
+      <a href="#catalog-draft" class="catalog-button inline-flex items-center text-admin-gold"
+        (click)="focusDraft($event)">Nuevo borrador</a>
+    }
+  </div>
+  <search class="my-4 block">
+    <form method="get" aria-label="Buscar en la carta"
+      class="flex flex-wrap items-end gap-3" (submit)="$event.preventDefault(); search()">
+      <label for="catalog-search" class="admin-field min-w-48 grow sm:grow-0">
+        Nombre del producto
+        <input id="catalog-search" name="search" type="search" maxlength="100" class="admin-input"
+          spellcheck="false" [value]="searchText()" (input)="searchText.set(searchInput.value)" #searchInput>
+      </label>
+      <button type="submit" class="catalog-button" [attr.aria-disabled]="!!pending() || null">Buscar</button>
+    </form>
+  </search>
+
+  <p role="status" class="text-sm text-slate-300">
+    @if (loading()) {
+      Cargando productos…
+    } @else if (page(); as result) {
+      @if (result.items.length) {
+        Página {{ result.page + 1 }} · {{ result.items.length }} {{ result.items.length === 1 ? 'producto' : 'productos' }}
+      } @else if (query().search) {
+        No hay resultados para «{{ query().search }}».
+      } @else if (result.page === 0) {
+        Esta sede todavía no tiene productos en la carta.
+      } @else {
+        No hay productos en esta página.
+      }
+    }
+  </p>
+  <p role="alert" class="feedback text-rose-200">{{ listError() }}</p>
+  @if (listError()) {
+    <button type="button" class="catalog-button" (click)="loadProducts()">Reintentar carga</button>
+  }
+
+  @if (page(); as result) {
+    <ul class="mt-2 divide-y divide-white/10">
+      @for (product of result.items; track product.productId) {
+        <li class="gap-3 py-4 sm:flex sm:items-center sm:justify-between">
+          <div class="min-w-0">
+            <h3 class="wrap-break-word font-semibold text-admin-ivory">{{ product.name || 'Producto #' + product.productId }}</h3>
+            <p class="mt-1 text-sm text-slate-300">
+              {{ categoryName(product.categoryId) }}
+              @if (product.allergens.length) {
+                · Alérgenos: {{ product.allergens.join(', ') }}
+              }
+            </p>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-2 sm:mt-0 sm:justify-end">
+            <span class="rounded-full bg-admin-panel px-3 py-1 text-sm text-admin-ivory">
+              {{ product.active ? statusLabels[product.status] : 'De baja' }}
+            </span>
+            @if (site()?.active && product.active) {
+              @for (action of actions; track action.status) {
+                <button type="button" class="catalog-button"
+                  [attr.aria-label]="action.label + ': ' + (product.name || 'producto') + ' #' + product.productId"
+                  [attr.aria-disabled]="!!pending() || loading() || product.status === action.status || null"
+                  (click)="publish(product, action.status)">{{ action.label }}</button>
+              }
+            }
+          </div>
+        </li>
+      }
+    </ul>
+
+    @if (result.page > 0 || result.hasNext) {
+      <nav aria-label="Páginas de la carta" class="mt-3 flex gap-2">
+        <button type="button" class="catalog-button" [attr.aria-disabled]="loading() || !!pending() || result.page === 0 || null"
+          (click)="result.page > 0 && changePage(result.page - 1)">Anterior</button>
+        <button type="button" class="catalog-button" [attr.aria-disabled]="loading() || !!pending() || !result.hasNext || null"
+          (click)="result.hasNext && changePage(result.page + 1)">Siguiente</button>
+      </nav>
+    }
+  }
+</section>
+
+@if (site()?.active) {
+  <section class="mt-5 rounded-xl border border-white/10 bg-admin-rail p-5 sm:p-6" aria-labelledby="catalog-draft">
+    <h2 #draftHeading id="catalog-draft" tabindex="-1" class="admin-focus font-display text-2xl text-admin-ivory">Nuevo borrador</h2>
+    <p class="mt-2 mb-4 text-slate-300">El plato se guardará en {{ site()?.name }} y solo será visible al publicarlo.</p>
+    @if (!site()?.categories?.length) {
+      <p class="text-slate-200">Esta sede necesita una categoría activa para crear un plato.</p>
+      <button type="button" class="catalog-button mt-3"
+        [disabled]="sitesLoading() || !!pending()" (click)="loadSiteDetails()">Actualizar categorías</button>
+    } @else if (allergensLoading()) {
+      <p class="text-slate-200">Cargando alérgenos…</p>
+    } @else if (!allergens()) {
+      <p role="alert" class="text-rose-200">No se pudieron cargar los alérgenos.</p>
+      <button type="button" class="catalog-button mt-3" (click)="loadAllergens()">Recargar alérgenos</button>
+    } @else {
+      @let errors = fieldErrors();
+      <form method="post" [formGroup]="form" ngNativeValidate aria-labelledby="catalog-draft"
+        (ngSubmit)="createDish()" class="max-w-3xl">
+        <fieldset [disabled]="!!pending()" class="space-y-4">
+          <legend class="sr-only">Datos del plato</legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="admin-field">
+              <label for="dish-name">Nombre (obligatorio)</label>
+              <input id="dish-name" class="admin-input" name="name" formControlName="name"
+                required maxlength="255" pattern=".*\S.*" (input)="clearFieldError('name')"
+                [attr.aria-invalid]="errors.name ? true : null" [attr.aria-describedby]="errors.name ? 'dish-name-error' : null">
+              @if (errors.name) { <span id="dish-name-error" class="text-rose-200">{{ errors.name }}</span> }
+            </div>
+            <div class="admin-field">
+              <label for="dish-price">Precio en euros (obligatorio)</label>
+              <input id="dish-price" class="admin-input" name="price" formControlName="price" type="text"
+                inputmode="decimal" maxlength="13" required (input)="clearFieldError('priceMinorUnits')"
+                pattern="[0-9]{1,10}([.,][0-9]{1,2})?"
+                [attr.aria-invalid]="errors.priceMinorUnits ? true : null"
+                [attr.aria-describedby]="errors.priceMinorUnits ? 'dish-price-error' : 'dish-price-help'">
+              <span id="dish-price-help" class="text-slate-300">Hasta dos decimales. Ejemplo: 12,50.</span>
+              @if (errors.priceMinorUnits) { <span id="dish-price-error" class="text-rose-200">{{ errors.priceMinorUnits }}</span> }
+            </div>
+            <div class="admin-field">
+              <label for="dish-category">Categoría (obligatoria)</label>
+              <select id="dish-category" class="admin-input" name="categoryId" formControlName="categoryId"
+                required (change)="clearFieldError('categoryId')"
+                [attr.aria-invalid]="errors.categoryId ? true : null"
+                [attr.aria-describedby]="errors.categoryId ? 'dish-category-error' : null">
+                <option value="">Selecciona una categoría</option>
+                @for (category of site()?.categories; track category.id) {
+                  <option [value]="category.id">{{ category.name }}</option>
+                }
+              </select>
+              @if (errors.categoryId) { <span id="dish-category-error" class="text-rose-200">{{ errors.categoryId }}</span> }
+            </div>
+            <div class="admin-field">
+              <label for="dish-portion">Ración (obligatoria)</label>
+              <select id="dish-portion" class="admin-input" name="portion" formControlName="portion"
+                required (change)="clearFieldError('portion')" [attr.aria-invalid]="errors.portion ? true : null"
+                [attr.aria-describedby]="errors.portion ? 'dish-portion-error' : null">
+                <option value="TAPA">Tapa</option>
+                <option value="HALF">Media ración</option>
+                <option value="FULL">Ración completa</option>
+                <option value="FAMILY">Familiar</option>
+              </select>
+              @if (errors.portion) { <span id="dish-portion-error" class="text-rose-200">{{ errors.portion }}</span> }
+            </div>
+          </div>
+          <div class="admin-field">
+            <label for="dish-description">Descripción (opcional)</label>
+            <textarea id="dish-description" class="admin-input" name="description" rows="2" formControlName="description"
+              maxlength="255" (input)="clearFieldError('description')" [attr.aria-invalid]="errors.description ? true : null"
+              [attr.aria-describedby]="errors.description ? 'dish-description-error' : null"></textarea>
+            @if (errors.description) { <span id="dish-description-error" class="text-rose-200">{{ errors.description }}</span> }
+          </div>
+          <fieldset class="rounded-lg border border-white/15 px-3 pb-2"
+            [attr.aria-describedby]="errors.allergenIds ? 'dish-allergens-error' : null">
+            <legend class="px-1 text-sm text-slate-200">Alérgenos del plato</legend>
+            <div class="flex flex-wrap gap-x-4">
+              @for (allergen of allergens(); track allergen.id) {
+                <label [for]="'dish-allergen-' + allergen.id" class="flex min-h-11 items-center gap-2 text-slate-200">
+                  <input [id]="'dish-allergen-' + allergen.id" type="checkbox" name="allergenIds"
+                    class="admin-focus size-5 accent-admin-gold" [value]="allergen.id"
+                    [checked]="form.controls.allergenIds.value.includes(allergen.id)"
+                    (change)="toggleAllergen(allergen.id, allergenInput.checked)" #allergenInput>
+                  {{ allergen.name }}
+                </label>
+              } @empty {
+                <p class="py-2 text-slate-300">No hay alérgenos activos en el catálogo.</p>
+              }
+            </div>
+            @if (errors.allergenIds) { <p id="dish-allergens-error" class="text-rose-200">{{ errors.allergenIds }}</p> }
+          </fieldset>
+        </fieldset>
+        <p role="alert" class="feedback mt-2 text-rose-200">{{ draftError() }}</p>
+        <button type="submit" class="catalog-button mt-3 text-admin-gold"
+          [attr.aria-disabled]="!!pending() || null">{{ pending() === 'draft' ? 'Guardando…' : 'Guardar borrador' }}</button>
+      </form>
+    }
+  </section>
+}

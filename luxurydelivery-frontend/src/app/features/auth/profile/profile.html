@@ -7,7 +7,14 @@
             <img src="luxury-mark.svg" alt="" width="44" height="44" />
             <p class="font-display text-xl text-admin-ivory">Luxury Delivery</p>
           </div>
-          <app-logout />
+          <div class="flex flex-wrap items-center gap-3">
+            @if (catalogSites?.()?.length) {
+              <a routerLink="/carta" class="admin-focus inline-flex min-h-11 items-center rounded-lg px-3 text-admin-gold hover:bg-white/5">
+                Carta por sede
+              </a>
+            }
+            <app-logout />
+          </div>
         </div>
       }
       <div class="overflow-hidden rounded-xl border border-white/10 bg-admin-rail">

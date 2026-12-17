@@ -3,13 +3,25 @@ import { Login } from './features/auth/login/login';
 import { AdminShell } from './features/admin/components/admin-shell/admin-shell';
 import { AdminDashboardPage } from './features/admin/pages/admin-dashboard-page/admin-dashboard-page';
 import { AdminEntityPage } from './features/admin/pages/admin-entity-page/admin-entity-page';
-import { adminGuard, adminLayoutMatch, authGuard, guestGuard } from './core/guards/auth-guard';
+import { adminGuard, adminLayoutMatch, authGuard, catalogGuard, guestGuard } from './core/guards/auth-guard';
 import { ProfilePage } from './features/auth/profile/profile';
 import { operationsDemoRoutes } from './features/operations/operations-demo.routes';
 
 export const routes: Routes = [
   { path: 'login', component: Login, canActivate: [guestGuard], title: 'Acceso | Luxury Delivery' },
   ...operationsDemoRoutes,
+  {
+    path: 'carta',
+    component: AdminShell,
+    canActivate: [catalogGuard],
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./features/catalog/pages/catalog-page').then((module) => module.CatalogPage),
+        title: 'Carta por sede | Luxury Delivery'
+      }
+    ]
+  },
   {
     path: '',
     component: AdminShell,

@@ -69,7 +69,7 @@
 <ng-template #sidebar let-drawer="drawer">
   <div class="flex h-full flex-col bg-admin-rail">
     <div class="flex shrink-0 items-center justify-between gap-2 px-5 pt-5 pb-4">
-      <a routerLink="/dashboard" class="admin-focus inline-flex items-center gap-3 rounded-sm" (click)="drawer?.close()">
+      <a [routerLink]="legacyAdmin() ? '/dashboard' : '/carta'" class="admin-focus inline-flex items-center gap-3 rounded-sm" (click)="drawer?.close()">
         <img src="luxury-mark.svg" alt="" width="44" height="44" class="shrink-0" />
         <span class="font-display text-xl leading-tight text-admin-ivory">Luxury Delivery</span>
       </a>
@@ -81,31 +81,45 @@
     </div>
 
     <nav aria-label="Administración" class="min-h-0 flex-1 space-y-1 overflow-y-auto px-4 py-2 [scrollbar-width:thin]">
-      <a
-        routerLink="/dashboard"
-        routerLinkActive
-        ariaCurrentWhenActive="page"
-        [routerLinkActiveOptions]="{ exact: true }"
-        class="admin-focus flex min-h-11 items-center gap-3 rounded-lg border border-transparent px-3 text-sm font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-admin-ivory aria-[current=page]:border-admin-gold/30 aria-[current=page]:bg-admin-gold/10 aria-[current=page]:text-admin-gold"
-        (click)="drawer?.close()"
-      >
-        <i class="pi pi-th-large w-4 text-center" aria-hidden="true"></i>
-        Vista general
-      </a>
-
-      <p class="mt-5 mb-2 px-3 text-xs font-semibold tracking-widest text-slate-400 uppercase">Catálogo</p>
-
-      @for (entity of entities; track entity.key) {
+      @if (legacyAdmin()) {
         <a
-          [routerLink]="['/management', entity.key]"
+          routerLink="/dashboard"
           routerLinkActive
           ariaCurrentWhenActive="page"
-          class="admin-focus flex min-h-11 items-center gap-3 rounded-lg border border-transparent px-3 text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-admin-ivory aria-[current=page]:border-admin-gold/30 aria-[current=page]:bg-admin-gold/10 aria-[current=page]:text-admin-gold"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="admin-focus flex min-h-11 items-center gap-3 rounded-lg border border-transparent px-3 text-sm font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-admin-ivory aria-[current=page]:border-admin-gold/30 aria-[current=page]:bg-admin-gold/10 aria-[current=page]:text-admin-gold"
           (click)="drawer?.close()"
         >
-          <app-entity-icon [icon]="entity.icon" class="w-4" />
-          {{ entity.label }}
+          <i class="pi pi-th-large w-4 text-center" aria-hidden="true"></i>
+          Vista general
         </a>
+      }
+      @if (catalogSites().length) {
+        <a
+          routerLink="/carta"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          class="admin-focus flex min-h-11 items-center gap-3 rounded-lg border border-transparent px-3 text-sm font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-admin-ivory aria-[current=page]:border-admin-gold/30 aria-[current=page]:bg-admin-gold/10 aria-[current=page]:text-admin-gold"
+          (click)="drawer?.close()"
+        >
+          <i class="pi pi-book w-4 text-center" aria-hidden="true"></i>
+          Carta por sede
+        </a>
+      }
+      @if (legacyAdmin()) {
+        <p class="mt-5 mb-2 px-3 text-xs font-semibold tracking-widest text-slate-400 uppercase">Catálogo</p>
+        @for (entity of entities; track entity.key) {
+          <a
+            [routerLink]="['/management', entity.key]"
+            routerLinkActive
+            ariaCurrentWhenActive="page"
+            class="admin-focus flex min-h-11 items-center gap-3 rounded-lg border border-transparent px-3 text-sm text-slate-300 transition-colors hover:bg-white/5 hover:text-admin-ivory aria-[current=page]:border-admin-gold/30 aria-[current=page]:bg-admin-gold/10 aria-[current=page]:text-admin-gold"
+            (click)="drawer?.close()"
+          >
+            <app-entity-icon [icon]="entity.icon" class="w-4" />
+            {{ entity.label }}
+          </a>
+        }
       }
     </nav>
 
