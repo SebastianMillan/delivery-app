@@ -5,8 +5,10 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "native:sync": "node scripts/native-sync.mjs",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:native": "node --test scripts/native-sync.test.mjs"
   },
   "private": true,
   "packageManager": "npm@12.2.1",
