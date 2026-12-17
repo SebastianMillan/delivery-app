@@ -61,7 +61,8 @@ public class BrowserSessionController {
     }
 
     private ResponseEntity<BrowserSession> startSession(User user, String previousToken) {
-        RefreshToken session = sessions.openBrowserSession(user, previousToken);
+        RefreshToken session = sessions.openBrowserSession(user);
+        sessions.revokeBrowserSession(previousToken);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .header(HttpHeaders.SET_COOKIE, sessionCookie(session).toString())
                 .body(response(session));

@@ -48,10 +48,8 @@ public class RefreshTokenService {
         return refreshTokenRepository.findByToken(token);
     }
 
-    public RefreshToken openBrowserSession(User user, String previousToken) {
-        RefreshToken session = replaceSession(user, BROWSER_TOKEN_PREFIX);
-        revokeBrowserSession(previousToken);
-        return session;
+    public RefreshToken openBrowserSession(User user) {
+        return replaceSession(user, BROWSER_TOKEN_PREFIX);
     }
 
     public Optional<RefreshToken> findBrowserSession(String token) {

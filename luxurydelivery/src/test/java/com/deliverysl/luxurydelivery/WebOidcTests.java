@@ -57,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "jwt.secret=local-test-signing-key-not-for-runtime",
         "spring.datasource.url=jdbc:h2:mem:web_oidc",
         "spring.jpa.show-sql=false",
+        "app.auth.cookie-secure=true",
         "app.auth.web.client-secret=synthetic-web-secret"
 })
 @AutoConfigureMockMvc

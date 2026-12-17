@@ -127,7 +127,8 @@ class WebOidcConfig {
         }
 
         String previousToken = (String) request.getAttribute(BrowserAuthorizationRequests.PREVIOUS);
-        var session = sessions.openBrowserSession(user, previousToken);
+        var session = sessions.openBrowserSession(user);
+        sessions.revokeBrowserSession(previousToken);
         response.addHeader(HttpHeaders.SET_COOKIE, browserSessions.sessionCookie(session).toString());
         response.setStatus(SC_NO_CONTENT);
     }
