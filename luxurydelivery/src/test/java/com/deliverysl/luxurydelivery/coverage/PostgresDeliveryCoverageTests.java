@@ -7,6 +7,8 @@ import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage.V
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -117,6 +119,27 @@ class PostgresDeliveryCoverageTests {
 
         assertOpenAt("2030-01-20T12:00:00Z");
         assertClosedAt("2030-01-20T13:00:00Z");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "Z,2030-01-20T12:00:00Z,2030-01-20T13:00:00Z",
+            "+01:30,2030-01-20T10:30:00Z,2030-01-20T11:30:00Z",
+            "UTC+01:30,2030-01-20T10:30:00Z,2030-01-20T11:30:00Z",
+            "GMT-01:30:15,2030-01-20T13:30:15Z,2030-01-20T14:30:15Z"
+    })
+    void quotesAtTheLocalOpeningOfHistoricallyConfiguredOffsets(String zoneId, Instant start, Instant end) {
+        jdbc.sql("UPDATE delivery_policy SET time_zone = :zone WHERE restaurant_id = :id")
+                .param("zone", zoneId).param("id", restaurantId).update();
+        opening(7, "12:00", "13:00");
+        zone(restaurantId, ZONE, 1, "2.50", "10.00", 40);
+
+        assertThat(coverage.checkForQuote(restaurantId, INSIDE, start, BigDecimal.TEN)).isInstanceOf(Eligible.class);
+        assertThat(coverage.checkForQuote(restaurantId, INSIDE, start, BigDecimal.ONE))
+                .isEqualTo(new Ineligible(BELOW_MINIMUM));
+        assertThat(coverage.checkForQuote(restaurantId, INSIDE, end, BigDecimal.TEN)).isEqualTo(new Ineligible(CLOSED));
+        jdbc.sql("UPDATE delivery_policy SET paused = true WHERE restaurant_id = :id").param("id", restaurantId).update();
+        assertThat(coverage.checkForQuote(restaurantId, INSIDE, end, BigDecimal.TEN)).isEqualTo(new Ineligible(PAUSED));
     }
 
     @Test

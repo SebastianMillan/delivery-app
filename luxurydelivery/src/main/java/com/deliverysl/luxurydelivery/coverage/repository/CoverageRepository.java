@@ -7,22 +7,26 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.time.zone.ZoneRules;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Repository
 @Profile("postgres")
 @RequiredArgsConstructor
 public class CoverageRepository {
 
-    private static final String[] ZONE_IDS = ZoneId.getAvailableZoneIds().toArray(String[]::new);
-    private static final ZoneRules[] ZONE_RULES = Arrays.stream(ZONE_IDS)
-            .map(id -> ZoneId.of(id).getRules()).toArray(ZoneRules[]::new);
+    private static final Map<String, ZoneRules> NAMED_ZONES = ZoneId.getAvailableZoneIds().stream()
+            .collect(Collectors.toUnmodifiableMap(Function.identity(), id -> ZoneId.of(id).getRules()));
 
     // Both readers use this projection from a restaurant aliased r before any pagination.
     public static final String POLICY_AT_DESTINATION = """
@@ -66,10 +70,12 @@ public class CoverageRepository {
     public record Policy(boolean paused, boolean open, Optional<DeliveryTariff> tariff) {}
 
     public Optional<Policy> findPolicy(long restaurantId, double longitude, double latitude, Instant now) {
+        var configuredZones = jdbc.sql("SELECT time_zone FROM delivery.delivery_policy WHERE restaurant_id = :restaurantId")
+                .param("restaurantId", restaurantId).query(String.class).list();
         return queryAt("""
                 SELECT p.paused, schedule.is_open, z.fee, z.minimum_subtotal, z.lead_minutes
                 FROM delivery.restaurant r
-                """ + POLICY_AT_DESTINATION + "WHERE r.id = :restaurantId AND r.active", longitude, latitude, now)
+                """ + POLICY_AT_DESTINATION + "WHERE r.id = :restaurantId AND r.active", longitude, latitude, now, configuredZones)
                 .param("restaurantId", restaurantId)
                 .query((row, index) -> {
                     var fee = row.getBigDecimal("fee");
@@ -81,14 +87,25 @@ public class CoverageRepository {
     }
 
     public JdbcClient.StatementSpec queryAt(String sql, double longitude, double latitude, Instant now) {
-        // Keep the JVM's timezone rules, including IDs PostgreSQL does not recognize.
-        var offsets = new Integer[ZONE_IDS.length];
-        for (int i = 0; i < ZONE_IDS.length; i++) {
-            offsets[i] = ZONE_RULES[i].getOffset(now).getTotalSeconds();
+        var configuredZones = jdbc.sql("SELECT DISTINCT time_zone FROM delivery.delivery_policy").query(String.class).list();
+        return queryAt(sql, longitude, latitude, now, configuredZones);
+    }
+
+    private JdbcClient.StatementSpec queryAt(String sql, double longitude, double latitude, Instant now,
+                                            List<String> configuredZones) {
+        var offsets = new LinkedHashMap<String, Integer>();
+        // Keep all administratively selectable zones even if a policy changes after the lookup.
+        NAMED_ZONES.forEach((id, rules) -> offsets.put(id, rules.getOffset(now).getTotalSeconds()));
+        for (String id : configuredZones) {
+            try {
+                offsets.computeIfAbsent(id, zone -> ZoneId.of(zone).getRules().getOffset(now).getTotalSeconds());
+            } catch (DateTimeException ignored) {
+                // A malformed stored zone leaves that policy unavailable.
+            }
         }
         return jdbc.sql(sql)
-                .param("zoneIds", new SqlArrayValue("text", (Object[]) ZONE_IDS))
-                .param("offsetSeconds", new SqlArrayValue("integer", (Object[]) offsets))
+                .param("zoneIds", new SqlArrayValue("text", offsets.keySet().toArray()))
+                .param("offsetSeconds", new SqlArrayValue("integer", offsets.values().toArray()))
                 .param("longitude", longitude)
                 .param("latitude", latitude)
                 .param("now", now.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));

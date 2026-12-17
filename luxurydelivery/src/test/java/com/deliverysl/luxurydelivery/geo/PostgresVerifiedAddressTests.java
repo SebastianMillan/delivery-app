@@ -201,9 +201,16 @@ class PostgresVerifiedAddressTests {
                 UPDATE delivery.product SET menu_status = 'SOLD_OUT'
                 WHERE category_id IN (SELECT id FROM delivery.category WHERE restaurant_id = :site)
                 """).param("site", unpublished).update();
-        listSite("Lista F otro tipo", null);
+        long invalidZone = listSite("Lista F zona inválida", type);
+        jdbc.sql("UPDATE delivery.delivery_policy SET time_zone = 'Invalid/Zone' WHERE restaurant_id = :site")
+                .param("site", invalidZone).update();
+        listSite("Lista G otro tipo", null);
         long first = listSite("Lista Z", type);
         long second = listSite("Lista Z", type);
+        jdbc.sql("UPDATE delivery.delivery_policy SET time_zone = '+01:30' WHERE restaurant_id = :site")
+                .param("site", first).update();
+        jdbc.sql("UPDATE delivery.delivery_policy SET time_zone = 'UTC+01:30' WHERE restaurant_id = :site")
+                .param("site", second).update();
         jdbc.sql("""
                 INSERT INTO delivery.delivery_zone (restaurant_id, area, priority, fee, minimum_subtotal, lead_minutes)
                 SELECT restaurant_id, area, 2, 1.25, 50.00, 25
@@ -223,14 +230,14 @@ class PostgresVerifiedAddressTests {
                 .andExpect(jsonPath("$.items[0].phone").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.addressId").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.hasNext").value(true));
-        Mockito.verify(jdbc, times(2)).sql(anyString()); // One owner lookup and one paginated coverage query.
+        Mockito.verify(jdbc, times(3)).sql(anyString()); // Owner, configured zones, and paginated coverage.
 
         clearInvocations(jdbc);
         mvc.perform(list(owner, id).param("typeId", Long.toString(type)).param("search", "lista").param("size", "100"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].restaurantId", contains(Long.toString(first), Long.toString(second))))
                 .andExpect(jsonPath("$.hasNext").value(false));
-        Mockito.verify(jdbc, times(2)).sql(anyString());
+        Mockito.verify(jdbc, times(3)).sql(anyString());
 
         mvc.perform(list(owner, id).param("typeId", Long.toString(type)).param("size", "1").param("page", "1"))
                 .andExpect(status().isOk())
