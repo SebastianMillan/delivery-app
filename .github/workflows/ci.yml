@@ -9,6 +9,20 @@ jobs:
   backend:
     name: API
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgis/postgis:18-3.6
+        env:
+          POSTGRES_DB: luxury_delivery_test
+          POSTGRES_USER: delivery
+          POSTGRES_PASSWORD: local-ci-fixture-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U delivery -d luxury_delivery_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -18,9 +32,13 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
           cache: maven
-      - name: Compilar y probar con Maven Wrapper
+      - name: Compilar y probar con H2 y PostgreSQL
         working-directory: luxurydelivery
-        run: ./mvnw -B -ntp clean verify
+        env:
+          BASE02_TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/luxury_delivery_test
+          BASE02_TEST_DB_USER: delivery
+          BASE02_TEST_DB_PASSWORD: local-ci-fixture-only
+        run: ./mvnw -B -ntp -Dpostgres.tests=true clean verify
 
   node:
     name: ${{ matrix.module }}

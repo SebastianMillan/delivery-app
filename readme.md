@@ -167,7 +167,7 @@ El estado del pago evoluciona por separado. El simulador lo deja en `AUTHORIZED`
 
 ## Arquitectura
 
-Las dos interfaces consumen una única API REST. El backend se organiza por dominio; la lógica de negocio vive en los servicios y la persistencia se resuelve con JPA.
+El panel y la app cliente consumen una única API REST. El backend se organiza por dominio; la lógica de negocio vive en los servicios y la persistencia se resuelve con JPA.
 
 ```mermaid
 flowchart LR
@@ -175,7 +175,7 @@ flowchart LR
     Cliente["App cliente · Ionic / Angular"] -->|"HTTP · proxy /api en desarrollo"| API
     Nativa["Android / iOS · Capacitor"] -.->|"HTTPS · empaquetado nativo"| API
     Swagger["Swagger UI / cliente HTTP"] -->|"JSON + Bearer cuando aplica"| API
-    API -->|"Spring Data JPA / Hibernate"| H2[("H2 en memoria")]
+    API -->|"Spring Data JPA / Hibernate"| DB[("PostgreSQL/PostGIS · H2 en demo")]
 ```
 
 | Ubicación | Responsabilidad |
@@ -214,10 +214,11 @@ El backend comprueba el rol y el ámbito de cada pedido: la cuenta que lo hizo, 
 | `APP_AUTH_COOKIE_SECURE` | Controla el atributo `Secure` de la cookie de sesión. El valor predeterminado es `true`; el perfil `demo` lo desactiva para HTTP local. |
 | `APP_ORDERS_SIMULATED_PAYMENT` | Habilita la confirmación simulada. Está desactivada por defecto y activada en `demo`. |
 | [`app-config.ts`](luxurydelivery-frontend/src/app/core/config/app-config.ts) | URL que consume el panel durante el desarrollo y la compilación (`http://localhost:8080` por defecto). |
+| `DB_URL` / `DB_USER` / `DB_PASSWORD` | Conexión del perfil `postgres`. Flyway migra `delivery` y Hibernate valida el esquema. |
 | `CUSTOMER_API_PROXY_TARGET` | Destino del [proxy local de la app cliente](luxurydelivery-customer-app/proxy.conf.cjs). Por defecto, `http://127.0.0.1:8080`. |
 | `CUSTOMER_API_BASE_URL` | Valor de compilación de la app cliente para una API publicada. Si se omite, la app usa `/api` en el mismo origen. |
 
-`default` usa `jdbc:h2:mem:testdb`; `demo`, `jdbc:h2:mem:luxurydelivery_demo`. En ambos casos Hibernate crea el esquema al arrancar. La base está en memoria: se pierden pedidos, cambios de catálogo y sesiones al detener la API. Los archivos de `luxurydelivery/db/` no intervienen en el arranque por defecto.
+`default` usa `jdbc:h2:mem:testdb`; `demo`, `jdbc:h2:mem:luxurydelivery_demo`. Los dos perfiles H2 pierden los cambios al detener la API. Para conservarlos, usa el [perfil PostgreSQL/PostGIS](luxurydelivery/README.md), que no carga las cuentas ni el catálogo ficticios. Los archivos de `luxurydelivery/db/` no intervienen en el arranque por defecto.
 
 ### Artefactos de compilación
 
@@ -237,7 +238,7 @@ Sigue la guía del [cliente](luxurydelivery-customer-app/README.md#preparar-andr
 </details>
 
 > [!IMPORTANT]
-> La configuración versionada está pensada para desarrollo local. El repositorio no incluye un despliegue de producción, migraciones de base de datos ni una pasarela de pago real. Para servir la sesión web fuera del entorno local, configura HTTPS, orígenes permitidos explícitos y cookie segura; H2 y las cuentas de demo son para pruebas.
+> El [entorno de contenedores](deploy/README.md) permite ensayar en local con H2 o PostgreSQL. Staging requiere provisionar HTTPS, orígenes permitidos y cuentas de prueba; el pago real todavía no está habilitado.
 
 ## Documentación de la API
 
@@ -282,7 +283,7 @@ También puedes usar los pedidos ya cargados (`201`–`209`): `201` superó el p
 
 ## Pruebas y cobertura
 
-El [workflow de CI](.github/workflows/ci.yml) ejecuta estas verificaciones en cada `push` y `pull_request`, con las versiones fijadas en la raíz y `npm ci` en cada módulo Angular. Las pruebas de la API incluyen sus datos ficticios y su configuración de firma; no necesitan un `JWT_SECRET` externo.
+El [workflow de CI](.github/workflows/ci.yml) verifica las suites en cada `push` y `pull_request`, con las versiones fijadas en la raíz. Las pruebas de la API incluyen sus datos ficticios y su configuración de firma; CI levanta un PostGIS desechable y no necesita un `JWT_SECRET` externo.
 
 | Módulo | Comandos desde el módulo | Qué comprueba |
 | --- | --- | --- |
