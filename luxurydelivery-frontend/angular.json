@@ -52,6 +52,7 @@
               "sourceMap": true
             },
             "operations-demo": {
+              "outputPath": "dist/luxurydelivery-frontend-operations-demo",
               "fileReplacements": [
                 {
                   "replace": "src/app/features/operations/operations-demo.routes.ts",

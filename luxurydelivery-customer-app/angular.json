@@ -50,6 +50,7 @@
               "sourceMap": true
             },
             "checkout-mock": {
+              "outputPath": "dist/luxurydelivery-customer-app-checkout-mock",
               "fileReplacements": [
                 {
                   "replace": "src/app/features/checkout-preview/checkout-preview.routes.ts",
