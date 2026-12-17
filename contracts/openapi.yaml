@@ -268,6 +268,55 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/coverage/restaurants/{restaurantId}/policy:
+    parameters:
+      - {$ref: '#/components/parameters/CatalogRestaurantId'}
+    get:
+      operationId: getDeliveryPolicy
+      summary: Consultar la política de reparto de una sede
+      description: >
+        Disponible con el perfil PostgreSQL. Requiere catalog:admin en la sede activa.
+        Una sede autorizada sin política devuelve policy: null y una revisión para el alta.
+        Los tramos se ordenan por día ISO, apertura y cierre. Los cierres se devuelven en UTC por inicio.
+      security: *catalogSecurity
+      responses:
+        '200': &deliveryPolicyResponse
+          description: Política de reparto y revisión actual.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DeliveryPolicySnapshot'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: replaceDeliveryPolicy
+      summary: Reemplazar la política de reparto de una sede
+      description: >
+        Requiere catalog:admin en la sede activa y la revisión obtenida al leer la política.
+        Sustituye atómicamente zona horaria, pausa, tramos semanales y cierres; enviar la política
+        completa también al cambiar solo la pausa. Solo afecta a la cobertura precisa.
+        Si la revisión ha cambiado, devuelve 409; volver a leer antes de editar de nuevo.
+      security: *catalogSecurity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeliveryPolicyReplacement'}
+      responses:
+        '200': *deliveryPolicyResponse
+        '400':
+          description: Identificador o cuerpo incorrecto; puede incluir errores por campo.
+          content: &deliveryPolicyProblemContent
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/DeliveryPolicyProblem'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422':
+          description: Política inválida. El código coverage.invalid-policy indica el campo que hay que corregir.
+          content: *deliveryPolicyProblemContent
   /api/v1/quotes:
     post:
       operationId: createQuote
@@ -677,6 +726,83 @@ components:
       description: La consulta por dirección verificada no está disponible en este entorno.
       content: *problemContent
   schemas:
+    DeliveryPolicyRevision:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: Revisión opaca del estado de esta sede. No se calcula en el cliente.
+    DeliveryPolicySnapshot:
+      type: object
+      required: [restaurantId, revision, policy]
+      properties:
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        revision: {$ref: '#/components/schemas/DeliveryPolicyRevision'}
+        policy:
+          oneOf:
+            - {$ref: '#/components/schemas/DeliveryPolicy'}
+            - {type: 'null'}
+    DeliveryPolicyReplacement:
+      type: object
+      required: [expectedRevision, policy]
+      properties:
+        expectedRevision: {$ref: '#/components/schemas/DeliveryPolicyRevision'}
+        policy:
+          allOf: [{$ref: '#/components/schemas/DeliveryPolicy'}]
+          properties:
+            openings: {maxItems: 100}
+            closures: {maxItems: 100}
+    DeliveryPolicy:
+      type: object
+      required: [timeZone, paused, openings, closures]
+      properties:
+        timeZone:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Identificador de la base IANA de zonas horarias, por ejemplo Europe/Madrid.
+        paused:
+          type: boolean
+          description: La pausa prevalece sobre el horario y los cierres.
+        openings:
+          type: array
+          items: {$ref: '#/components/schemas/DeliveryOpening'}
+          description: Si está vacío, no hay horario de servicio. Los tramos superpuestos se suman.
+        closures:
+          type: array
+          items: {$ref: '#/components/schemas/DeliveryClosure'}
+          description: Los cierres superpuestos se suman y no pueden compartir el mismo instante de inicio.
+    DeliveryOpening:
+      type: object
+      required: [day, opensAt, closesAt]
+      description: >
+        Hora local de la sede. Se incluye la apertura y se excluye el cierre. Si el cierre es
+        anterior a la apertura, se aplica al día siguiente. 00:00–00:00 indica un día completo;
+        solo se admite ese tramo con horas iguales. No se admiten tramos duplicados.
+        En el cambio de hora, se evalúa la hora local vigente, incluidas ambas ocurrencias de una hora repetida.
+      properties:
+        day: {type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]}
+        opensAt: &deliveryLocalTime
+          type: string
+          pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]{1,6})?)?$'
+        closesAt: *deliveryLocalTime
+    DeliveryClosure:
+      type: object
+      required: [startsAt, endsAt]
+      description: Intervalo de instantes de inicio incluido y fin excluido. El fin debe ser posterior al inicio.
+      properties:
+        startsAt: &deliveryClosureTimestamp
+          type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?(?:Z|[+-][0-9]{2}:[0-9]{2})$'
+        endsAt: *deliveryClosureTimestamp
+    DeliveryPolicyProblem:
+      allOf: [{$ref: '#/components/schemas/Problem'}]
+      type: object
+      properties:
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items: {type: string}
     CatalogPublicationStatus:
       type: string
       enum: [DRAFT, PUBLISHED, PAUSED, SOLD_OUT]

@@ -196,6 +196,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/coverage/restaurants/{restaurantId}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar la política de reparto de una sede
+         * @description Disponible con el perfil PostgreSQL. Requiere catalog:admin en la sede activa. Una sede autorizada sin política devuelve policy: null y una revisión para el alta. Los tramos se ordenan por día ISO, apertura y cierre. Los cierres se devuelven en UTC por inicio.
+         */
+        get: operations["getDeliveryPolicy"];
+        /**
+         * Reemplazar la política de reparto de una sede
+         * @description Requiere catalog:admin en la sede activa y la revisión obtenida al leer la política. Sustituye atómicamente zona horaria, pausa, tramos semanales y cierres; enviar la política completa también al cambiar solo la pausa. Solo afecta a la cobertura precisa. Si la revisión ha cambiado, devuelve 409; volver a leer antes de editar de nuevo.
+         */
+        put: operations["replaceDeliveryPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/quotes": {
         parameters: {
             query?: never;
@@ -470,6 +496,49 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Revisión opaca del estado de esta sede. No se calcula en el cliente. */
+        DeliveryPolicyRevision: string;
+        DeliveryPolicySnapshot: {
+            restaurantId: components["schemas"]["ExistingId"];
+            revision: components["schemas"]["DeliveryPolicyRevision"];
+            policy: components["schemas"]["DeliveryPolicy"] | null;
+        };
+        DeliveryPolicyReplacement: {
+            expectedRevision: components["schemas"]["DeliveryPolicyRevision"];
+            policy: {
+                openings?: unknown;
+                closures?: unknown;
+            } & components["schemas"]["DeliveryPolicy"];
+        };
+        DeliveryPolicy: {
+            /** @description Identificador de la base IANA de zonas horarias, por ejemplo Europe/Madrid. */
+            timeZone: string;
+            /** @description La pausa prevalece sobre el horario y los cierres. */
+            paused: boolean;
+            /** @description Si está vacío, no hay horario de servicio. Los tramos superpuestos se suman. */
+            openings: components["schemas"]["DeliveryOpening"][];
+            /** @description Los cierres superpuestos se suman y no pueden compartir el mismo instante de inicio. */
+            closures: components["schemas"]["DeliveryClosure"][];
+        };
+        /** @description Hora local de la sede. Se incluye la apertura y se excluye el cierre. Si el cierre es anterior a la apertura, se aplica al día siguiente. 00:00–00:00 indica un día completo; solo se admite ese tramo con horas iguales. No se admiten tramos duplicados. En el cambio de hora, se evalúa la hora local vigente, incluidas ambas ocurrencias de una hora repetida. */
+        DeliveryOpening: {
+            /** @enum {string} */
+            day: "MONDAY" | "TUESDAY" | "WEDNESDAY" | "THURSDAY" | "FRIDAY" | "SATURDAY" | "SUNDAY";
+            opensAt: string;
+            closesAt: string;
+        };
+        /** @description Intervalo de instantes de inicio incluido y fin excluido. El fin debe ser posterior al inicio. */
+        DeliveryClosure: {
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        DeliveryPolicyProblem: {
+            fields?: {
+                [key: string]: string[];
+            };
+        } & components["schemas"]["Problem"];
         /**
          * @description Solo PUBLISHED permite aparecer en la carta pública y añadir o cotizar el producto.
          * @enum {string}
@@ -1290,6 +1359,80 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["NotApplicable"];
+        };
+    };
+    getDeliveryPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Política de reparto y revisión actual. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryPolicySnapshot"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    replaceDeliveryPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryPolicyReplacement"];
+            };
+        };
+        responses: {
+            /** @description Política de reparto y revisión actual. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryPolicySnapshot"];
+                };
+            };
+            /** @description Identificador o cuerpo incorrecto; puede incluir errores por campo. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DeliveryPolicyProblem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Política inválida. El código coverage.invalid-policy indica el campo que hay que corregir. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["DeliveryPolicyProblem"];
+                };
+            };
         };
     };
     createQuote: {

@@ -213,6 +213,59 @@
     }
   },
   {
+    "name": "delivery-policy-unconfigured",
+    "actor": "restaurantAdmin",
+    "operationId": "getDeliveryPolicy",
+    "parameters": {"path": {"restaurantId": "101"}},
+    "response": {
+      "status": 200,
+      "body": {"restaurantId": "101", "revision": "0000000000000000000000000000000000000000000000000000000000000001", "policy": null}
+    }
+  },
+  {
+    "name": "delivery-policy-saved",
+    "actor": "restaurantAdmin",
+    "operationId": "replaceDeliveryPolicy",
+    "parameters": {"path": {"restaurantId": "101"}},
+    "body": {
+      "expectedRevision": "0000000000000000000000000000000000000000000000000000000000000001",
+      "policy": {
+        "timeZone": "Europe/Madrid", "paused": false,
+        "openings": [{"day": "SUNDAY", "opensAt": "22:00", "closesAt": "02:00"}],
+        "closures": [{"startsAt": "2030-01-21T00:00:00+01:00", "endsAt": "2030-01-21T01:00:00+01:00"}]
+      }
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "restaurantId": "101", "revision": "0000000000000000000000000000000000000000000000000000000000000002",
+        "policy": {
+          "timeZone": "Europe/Madrid", "paused": false,
+          "openings": [{"day": "SUNDAY", "opensAt": "22:00", "closesAt": "02:00"}],
+          "closures": [{"startsAt": "2030-01-20T23:00:00Z", "endsAt": "2030-01-21T00:00:00Z"}]
+        }
+      }
+    }
+  },
+  {
+    "name": "delivery-policy-stale-revision",
+    "actor": "restaurantAdmin",
+    "operationId": "replaceDeliveryPolicy",
+    "parameters": {"path": {"restaurantId": "101"}},
+    "body": {
+      "expectedRevision": "0000000000000000000000000000000000000000000000000000000000000001",
+      "policy": {"timeZone": "Europe/Madrid", "paused": true, "openings": [], "closures": []}
+    },
+    "response": {
+      "status": 409,
+      "body": {
+        "type": "urn:luxury:problem:coverage:policy-conflict", "title": "Conflict",
+        "status": 409, "code": "coverage.policy-conflict", "traceId": "00000000000000000000000000000031",
+        "detail": "La política ha cambiado. Vuelve a leerla antes de guardar."
+      }
+    }
+  },
+  {
     "name": "address-verified",
     "actor": "client",
     "operationId": "verifyAddress",

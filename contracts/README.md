@@ -20,6 +20,7 @@
 | CAT | Buscar productos, crear borrador y actualizar la publicación en una sede | `GET …/{restaurantId}/products`, `POST …/{restaurantId}/dishes`, `PUT …/{restaurantId}/products/{productId}/publication` (bajo `/api/v1/catalog/restaurants`) |
 | GEO | Verificar y rectificar un destino sintético | `POST /api/v1/addresses` |
 | CAT | Resolver cobertura para una dirección verificada | `POST /api/v1/coverage/checks` |
+| CAT | Leer y reemplazar zona horaria, horarios, cierres y pausa de reparto | `GET` y `PUT /api/v1/coverage/restaurants/{restaurantId}/policy` |
 | ORD | Crear cotización a partir de una revisión del carrito | `POST /api/v1/quotes` |
 | ORD / PAY | Crear y recuperar intento de checkout | `POST /api/v1/checkouts`, `GET /api/v1/checkouts/{checkoutId}` |
 | ORD | Lista, detalle y comandos de pedido | `GET /api/v1/orders`, `GET /api/v1/orders/{orderId}`, `POST /api/v1/orders/{orderId}/actions` |
@@ -34,6 +35,7 @@
 - Para reintentos de checkout, conservar la cabecera `Idempotency-Key` (UUID); para comandos, conservar `requestId` (UUID), cuerpo y actor. Enviar `expectedVersion` del recurso que recibe el comando. Misma clave con otro cuerpo o versión obsoleta devuelve `409`; volver a leer y revisar la intención antes de una acción nueva.
 - `/me` devuelve `userId`, `globalRoles`, `permissions` globales y `memberships` con `restaurantId`, `roles` y `permissions` locales. El ámbito se verifica en servidor. Las vistas de pedido usan `view=CLIENT|KITCHEN|DISPATCH|RIDER|SUPPORT`; elegir una vista o sede nunca otorga permisos.
 - El catálogo administrativo usa el Bearer actual de Spring. `catalog:admin` permite operar la carta de la sede activa y `platform:admin` permite crear o dar de baja sedes. `DRAFT`, `PAUSED` y `SOLD_OUT` retiran el producto de la carta pública y de la compra sin darle de baja.
+- La política de reparto precisa está disponible con PostgreSQL y el Bearer legado; exige `catalog:admin` para la sede activa. El panel lee `revision` incluso si `policy` es `null`, y guarda la política completa con `expectedRevision`. Si recibe `409`, debe volver a leer antes de guardar. La edición de polígonos y tarifas queda pendiente; la configuración por CP conserva su propia política.
 - Los errores son `application/problem+json` con `type`, `title`, `status`, `code` y `traceId`. `401`: sesión ausente o inválida; `403`: actor sin permiso para esa operación; `404`: recurso inexistente o fuera del ámbito; `409`: conflicto con el estado actual; `422`: petición válida que no se puede aplicar.
 - Kafka: `orders.events.v1` con clave `orderId` (igual a `aggregateId`), `eventId` estable para deduplicar y `eventSequence` creciente por pedido. Los mensajes llevan referencias opacas y estados, sin direcciones, coordenadas, texto libre, PIN, tokens ni datos de pago del proveedor.
 
