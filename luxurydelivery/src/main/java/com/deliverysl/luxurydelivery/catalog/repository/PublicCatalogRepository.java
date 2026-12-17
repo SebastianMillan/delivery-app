@@ -14,8 +14,7 @@ import static com.deliverysl.luxurydelivery.utils.DefaultsIds.DEFAULT_RESTAURANT
 import static com.deliverysl.luxurydelivery.utils.DefaultsIds.DEFAULT_TYPE_ID;
 
 public interface PublicCatalogRepository extends Repository<Restaurant, Long> {
-    String PUBLIC_RESTAURANT = "r.active = true and r.id <> " + DEFAULT_RESTAURANT_ID
-            + "L and r.delivery.postalCode = :postalCode\n";
+    String PUBLIC_RESTAURANT = "r.active = true and r.id <> " + DEFAULT_RESTAURANT_ID + "L\n";
     // The upper price limit keeps minor units exact in JavaScript.
     String PUBLIC_ITEM = """
             c.active = true and p.active = true and p.price between 0 and 90071992547409.91BD
@@ -26,8 +25,9 @@ public interface PublicCatalogRepository extends Repository<Restaurant, Long> {
             select r from Restaurant r left join fetch r.type t
             where
             """ + PUBLIC_RESTAURANT
-            + "and (:typeId is null or (t.id = :typeId and t.id <> " + DEFAULT_TYPE_ID + "L and t.active = true))\n"
             + """
+            and r.delivery.postalCode = :postalCode
+            """ + "and (:typeId is null or (t.id = :typeId and t.id <> " + DEFAULT_TYPE_ID + "L and t.active = true))\n" + """
             and (:search = '' or locate(lower(:search), lower(r.name)) > 0)
             and exists (select p.id from Product p join p.category c where c.restaurant = r and
             """ + PUBLIC_ITEM + """
@@ -39,13 +39,18 @@ public interface PublicCatalogRepository extends Repository<Restaurant, Long> {
     @Query("""
             select r from Restaurant r left join fetch r.type
             where r.id = :restaurantId and
-            """ + PUBLIC_RESTAURANT)
+            """ + PUBLIC_RESTAURANT + """
+            and (:postalCode is null or r.delivery.postalCode = :postalCode)
+            """)
     Optional<Restaurant> findRestaurant(String postalCode, long restaurantId);
 
     @Query("""
             select p from Product p join fetch p.category c join c.restaurant r
             where r.id = :restaurantId and
-            """ + PUBLIC_RESTAURANT + " and " + PUBLIC_ITEM + """
+            """ + PUBLIC_RESTAURANT + """
+            and (:postalCode is null or r.delivery.postalCode = :postalCode)
+            and
+            """ + PUBLIC_ITEM + """
             and (:categoryId is null or c.id = :categoryId)
             and (:search = '' or locate(lower(:search), lower(p.name)) > 0)
             order by c.name, p.name, p.id

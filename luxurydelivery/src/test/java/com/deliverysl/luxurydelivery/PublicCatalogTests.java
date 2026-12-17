@@ -1,5 +1,7 @@
 package com.deliverysl.luxurydelivery;
 
+import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
+import com.deliverysl.luxurydelivery.user.repository.UserRepository;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,8 @@ class PublicCatalogTests {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private EntityManagerFactory entities;
+    @Autowired private JwtProvider tokens;
+    @Autowired private UserRepository users;
 
     @Test
     void listsAnonymousPagesWithFiltersAndLiteralSearch() throws Exception {
@@ -131,6 +135,9 @@ class PublicCatalogTests {
         }
         mvc.perform(get(MENU, 101).param("postalCode", "41001").param("addressId", "00000000-0000-4000-8000-000000000001"))
                 .andExpect(status().isBadRequest());
+        mvc.perform(get(MENU, 101).param("postalCode", "41001").param("addressId", ""))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(MENU, 101)).andExpect(status().isBadRequest());
         mvc.perform(get(RESTAURANTS)).andExpect(status().isBadRequest());
         mvc.perform(get(RESTAURANTS).param("postalCode", "4100A")).andExpect(status().isBadRequest());
         mvc.perform(get(MENU, 101).param("postalCode", "41001").param("size", "101")).andExpect(status().isBadRequest());
@@ -148,6 +155,22 @@ class PublicCatalogTests {
         mvc.perform(post(RESTAURANTS)).andExpect(status().isUnauthorized());
         mvc.perform(put(RESTAURANTS + "/101/deactivation")).andExpect(status().isUnauthorized());
         mvc.perform(post(MENU, 101)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void requiresACustomerForPreciseModeAndDoesNotFallBackWhenVerificationIsUnavailable() throws Exception {
+        String customer = "Bearer " + tokens.generateToken(users.findById(101L).orElseThrow());
+        mvc.perform(get(MENU, 101).param("addressId", "00000000-0000-4000-8000-000000000001"))
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("auth.session-required"));
+        mvc.perform(get(MENU, 101).param("addressId", "1-1-1-1-1").header(HttpHeaders.AUTHORIZATION, customer))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(MENU, 101).param("addressId", "00000000-0000-4000-8000-000000000001")
+                        .header(HttpHeaders.AUTHORIZATION, customer))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("catalog.request-failed"))
+                .andExpect(jsonPath("$.items").doesNotHaveJsonPath());
+        mvc.perform(get(MENU, 101).param("postalCode", "41001"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.coverageMode").value("APPROXIMATE_POSTAL_CODE"))
+                .andExpect(jsonPath("$.items").isNotEmpty());
     }
 
     @Test

@@ -5,7 +5,7 @@ import java.util.List;
 public final class PublicCatalog {
     private PublicCatalog() {}
 
-    public enum CoverageMode { APPROXIMATE_POSTAL_CODE }
+    public enum CoverageMode { APPROXIMATE_POSTAL_CODE, VERIFIED_ADDRESS }
 
     public enum DeliveryStatus { OPEN, CLOSED, PAUSED }
 
@@ -13,6 +13,7 @@ public final class PublicCatalog {
         NO_POSTAL_RESULTS("No hay restaurantes con carta publicada para este código postal. Prueba otro código postal."),
         NO_FILTER_RESULTS("No hay resultados con esta búsqueda y filtros. Prueba quitando algún filtro."),
         EMPTY_MENU("Esta sede no tiene platos disponibles en su carta. Vuelve al listado para ver otras sedes."),
+        DELIVERY_UNAVAILABLE("Esta sede no está sirviendo pedidos en este momento. Elige otra sede o vuelve más tarde."),
         PAGE_OUT_OF_RANGE("Esta página ya no tiene resultados. Vuelve a la primera página.");
 
         private final String message;

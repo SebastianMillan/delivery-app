@@ -7,9 +7,13 @@ import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Eligible;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Ineligible;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Reason;
+import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Result;
+import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage;
+import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver;
 import com.deliverysl.luxurydelivery.product.model.Product;
 import com.deliverysl.luxurydelivery.restaurant.model.Restaurant;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,9 +24,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static com.deliverysl.luxurydelivery.catalog.dto.PublicCatalog.CoverageMode.APPROXIMATE_POSTAL_CODE;
+import static com.deliverysl.luxurydelivery.catalog.dto.PublicCatalog.CoverageMode.VERIFIED_ADDRESS;
 import static com.deliverysl.luxurydelivery.utils.DefaultsIds.DEFAULT_TYPE_ID;
 
 @Service
@@ -31,12 +37,15 @@ import static com.deliverysl.luxurydelivery.utils.DefaultsIds.DEFAULT_TYPE_ID;
 public class PublicCatalogService {
     private final PublicCatalogRepository catalog;
     private final DeliveryEligibility eligibility;
+    private final ObjectProvider<VerifiedAddressResolver> addresses;
+    private final ObjectProvider<VerifiedDeliveryCoverage> verifiedCoverage;
 
     public RestaurantPage listByPostalCode(String postalCode, Long typeId, String search, int page, int size) {
         var term = search.strip();
         var slice = catalog.findRestaurants(postalCode, typeId, term, PageRequest.of(page, size));
         var now = Instant.now();
-        var items = slice.map(restaurant -> summary(restaurant, postalCode, now)).getContent();
+        var items = slice.map(restaurant -> summary(restaurant, eligibility.checkPostalCode(restaurant, postalCode, now)))
+                .getContent();
         boolean filtered = typeId != null || !term.isEmpty();
         boolean noFilterResults = filtered && items.isEmpty() && page == 0
                 && catalog.findRestaurants(postalCode, null, "", PageRequest.of(0, 1)).hasContent();
@@ -48,22 +57,53 @@ public class PublicCatalogService {
         var restaurant = catalog.findRestaurant(postalCode, restaurantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "No hay una carta para esta sede y código postal. Vuelve al listado o cambia el código postal."));
+        var result = eligibility.checkPostalCode(restaurant, postalCode, Instant.now());
+        return menu(restaurant, postalCode, APPROXIMATE_POSTAL_CODE, result, categoryId, search, PageRequest.of(page, size));
+    }
+
+    public MenuPage menuByVerifiedAddress(UUID addressId, long customerId, long restaurantId, Long categoryId, String search,
+                                         int page, int size) {
+        var resolver = addresses.getIfAvailable();
+        var coverage = verifiedCoverage.getIfAvailable();
+        if (resolver == null || coverage == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "La consulta por dirección verificada no está disponible.");
+        }
+        var address = resolver.resolve(addressId, customerId).orElseThrow(PublicCatalogService::verifiedMenuNotFound);
+        var restaurant = catalog.findRestaurant(null, restaurantId).orElseThrow(PublicCatalogService::verifiedMenuNotFound);
+        var result = coverage.check(restaurantId, address.point(), Instant.now());
+        if (result instanceof Ineligible(var reason)) {
+            if (reason != Reason.CLOSED && reason != Reason.PAUSED) {
+                throw verifiedMenuNotFound();
+            }
+            // Pulling a menu requires confirmed coverage; pauses and closures take precedence over the zone check.
+            return new MenuPage(VERIFIED_ADDRESS, "EUR", summary(restaurant, result), List.of(), page, size, false,
+                    EmptyCode.DELIVERY_UNAVAILABLE.state());
+        }
+        return menu(restaurant, null, VERIFIED_ADDRESS, result, categoryId, search, PageRequest.of(page, size));
+    }
+
+    private MenuPage menu(Restaurant restaurant, String postalCode, CoverageMode mode, Result result,
+                          Long categoryId, String search, PageRequest pageable) {
         var term = search.strip();
-        var slice = catalog.findMenu(postalCode, restaurantId, categoryId, term, PageRequest.of(page, size));
+        var slice = catalog.findMenu(postalCode, restaurant.getId(), categoryId, term, pageable);
         var productIds = slice.getContent().stream().map(Product::getId).toList();
         var allergens = productIds.isEmpty() ? Map.<Long, List<String>>of() : catalog.findAllergenNames(productIds).stream()
                 .collect(Collectors.groupingBy(AllergenName::getProductId,
                         Collectors.mapping(AllergenName::getName, Collectors.toList())));
         var items = slice.map(product -> menuItem(product, allergens.getOrDefault(product.getId(), List.of()))).getContent();
-        var empty = emptyState(items, page, categoryId != null || !term.isEmpty(), EmptyCode.EMPTY_MENU);
-        return new MenuPage(APPROXIMATE_POSTAL_CODE, "EUR", summary(restaurant, postalCode, Instant.now()),
-                items, page, size, slice.hasNext(), empty);
+        var empty = emptyState(items, pageable.getPageNumber(), categoryId != null || !term.isEmpty(), EmptyCode.EMPTY_MENU);
+        return new MenuPage(mode, "EUR", summary(restaurant, result), items, pageable.getPageNumber(),
+                pageable.getPageSize(), slice.hasNext(), empty);
     }
 
-    private RestaurantSummary summary(Restaurant restaurant, String postalCode, Instant now) {
+    private static ResponseStatusException verifiedMenuNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "No hay una carta para esta sede y dirección. Revisa la dirección o elige otra sede.");
+    }
+
+    private RestaurantSummary summary(Restaurant restaurant, Result result) {
         var type = restaurant.getType();
         boolean publicType = type != null && type.isActive() && type.getId() != DEFAULT_TYPE_ID;
-        var result = eligibility.checkPostalCode(restaurant, postalCode, now);
         var status = switch (result) {
             case Eligible ignored -> DeliveryStatus.OPEN;
             case Ineligible(var reason) -> reason == Reason.PAUSED ? DeliveryStatus.PAUSED : DeliveryStatus.CLOSED;

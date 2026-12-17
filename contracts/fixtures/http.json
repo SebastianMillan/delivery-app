@@ -82,6 +82,77 @@
     }
   },
   {
+    "name": "public-menu-verified-address",
+    "actor": "client",
+    "operationId": "getPublicMenu",
+    "parameters": {
+      "path": {"restaurantId": "101"},
+      "query": {"addressId": "00000000-0000-4000-8000-000000000001", "categoryId": "305", "search": "tortilla"}
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "coverageMode": "VERIFIED_ADDRESS", "currency": "EUR",
+        "page": 0, "size": 20, "hasNext": false, "emptyState": null,
+        "restaurant": {
+          "restaurantId": "101", "name": "Bruma de Luna", "description": "Cocina de temporada",
+          "location": "Sevilla", "image": "demo-covers/bruma.webp", "typeId": "101", "cuisine": "Cocina de autor",
+          "rating": 4.8, "deliveryStatus": "OPEN", "deliveryFeeMinor": 250, "leadMinutes": 40
+        },
+        "items": [{
+          "productId": "302", "name": "Tortilla de la casa", "description": null, "categoryId": "305",
+          "category": "Menú de temporada", "image": null, "priceMinor": 1200, "allergens": ["Huevo"]
+        }]
+      }
+    }
+  },
+  {
+    "name": "public-menu-verified-closed",
+    "actor": "client",
+    "operationId": "getPublicMenu",
+    "parameters": {"path": {"restaurantId": "101"}, "query": {"addressId": "00000000-0000-4000-8000-000000000001"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "coverageMode": "VERIFIED_ADDRESS", "currency": "EUR",
+        "page": 0, "size": 20, "hasNext": false, "items": [],
+        "restaurant": {
+          "restaurantId": "101", "name": "Bruma de Luna", "description": "Cocina de temporada",
+          "location": "Sevilla", "image": "demo-covers/bruma.webp", "typeId": "101", "cuisine": "Cocina de autor",
+          "rating": 4.8, "deliveryStatus": "CLOSED", "deliveryFeeMinor": null, "leadMinutes": null
+        },
+        "emptyState": {"code": "DELIVERY_UNAVAILABLE", "message": "Esta sede no está sirviendo pedidos en este momento. Elige otra sede o vuelve más tarde."}
+      }
+    }
+  },
+  {
+    "name": "public-menu-verified-not-found",
+    "actor": "client",
+    "operationId": "getPublicMenu",
+    "parameters": {"path": {"restaurantId": "102"}, "query": {"addressId": "00000000-0000-4000-8000-000000000001"}},
+    "response": {
+      "status": 404,
+      "body": {
+        "type": "http://localhost:8080/api/v1/catalog/restaurants/102/menu", "title": "Not Found",
+        "status": 404, "code": "catalog.not-found", "traceId": "00000000000000000000000000000031",
+        "detail": "No hay una carta para esta sede y dirección. Revisa la dirección o elige otra sede."
+      }
+    }
+  },
+  {
+    "name": "public-menu-verified-no-session",
+    "operationId": "getPublicMenu",
+    "parameters": {"path": {"restaurantId": "101"}, "query": {"addressId": "00000000-0000-4000-8000-000000000001"}},
+    "response": {
+      "status": 401,
+      "body": {
+        "type": "urn:luxury:problem:auth:session-required", "title": "Sesión requerida",
+        "status": 401, "code": "auth.session-required", "traceId": "00000000000000000000000000000032",
+        "detail": "La sesión no está disponible."
+      }
+    }
+  },
+  {
     "name": "catalog-create-restaurant",
     "actor": "platformAdmin",
     "operationId": "createCatalogRestaurant",

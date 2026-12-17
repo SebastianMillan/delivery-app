@@ -55,8 +55,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Consultar la carta publicada de una sede por código postal aproximado
-         * @description Lectura anónima para una sede activa que coincide con el CP. Solo muestra productos publicados, activos y con precio válido, de categorías activas de esa sede. La carta sigue visible si la sede está cerrada o en pausa; deliveryStatus indica su estado de reparto aproximado. Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
+         * Consultar una carta por código postal o dirección verificada propia
+         * @description Envía exactamente uno: postalCode (consulta anónima) o addressId (Bearer actual de Spring, permiso checkout:write y dirección verificada propia). Solo se muestran productos publicados, activos y con precio válido, de categorías activas de esa sede. Con postalCode, la carta sigue visible si la sede está cerrada o en pausa. Con addressId, un cierre o pausa devuelve su estado y una carta vacía con DELIVERY_UNAVAILABLE. Si no hay cobertura, no se devuelve la carta. No se devuelven datos de la dirección. Parámetros desconocidos, repetidos o ambos selectores devuelven 400.
          */
         get: operations["getPublicMenu"];
         put?: never;
@@ -553,6 +553,19 @@ export interface components {
             restaurant: components["schemas"]["PublicRestaurant"];
             items: components["schemas"]["PublicMenuItem"][];
         } & components["schemas"]["PublicCatalogPageBase"];
+        PublicVerifiedMenuPage: {
+            /** @enum {string} */
+            coverageMode: "VERIFIED_ADDRESS";
+            /** @enum {string} */
+            currency: "EUR";
+            emptyState: {
+                /** @enum {string} */
+                code: "NO_FILTER_RESULTS" | "EMPTY_MENU" | "PAGE_OUT_OF_RANGE" | "DELIVERY_UNAVAILABLE";
+                message: string;
+            } | null;
+            restaurant: components["schemas"]["PublicRestaurant"];
+            items: components["schemas"]["PublicMenuItem"][];
+        } & components["schemas"]["PageBase"];
         /** @description Identificador decimal opaco de un recurso existente. */
         ExistingId: string;
         /** Format: uuid */
@@ -939,6 +952,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description La consulta por dirección verificada no está disponible en este entorno. */
+        CatalogVerificationUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         CatalogRestaurantId: components["schemas"]["ExistingId"];
@@ -1041,9 +1063,11 @@ export interface operations {
     };
     getPublicMenu: {
         parameters: {
-            query: {
-                /** @description Código postal de cinco cifras para exploración aproximada. */
-                postalCode: components["parameters"]["CatalogPostalCode"];
+            query?: {
+                /** @description Código postal de cinco cifras. Obligatorio si no se envía addressId. */
+                postalCode?: string;
+                /** @description Dirección verificada propia. Obligatoria si no se envía postalCode; requiere sesión de cliente. */
+                addressId?: components["schemas"]["Uuid"];
                 /** @description Identificador de la categoría de esta sede. */
                 categoryId?: components["schemas"]["ExistingId"];
                 /** @description Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas. */
@@ -1065,12 +1089,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicMenuPage"];
+                    "application/json": components["schemas"]["PublicMenuPage"] | components["schemas"]["PublicVerifiedMenuPage"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            /** @description Sede inexistente, interna, inactiva o fuera del CP consultado. */
+            403: components["responses"]["Forbidden"];
+            /** @description Sede inexistente, interna, inactiva o fuera de cobertura, o dirección no disponible para el titular. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1079,6 +1104,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            503: components["responses"]["CatalogVerificationUnavailable"];
         };
     };
     deactivateCatalogRestaurant: {

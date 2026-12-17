@@ -71,15 +71,27 @@ paths:
       - {$ref: '#/components/parameters/CatalogRestaurantId'}
     get:
       operationId: getPublicMenu
-      summary: Consultar la carta publicada de una sede por código postal aproximado
+      summary: Consultar una carta por código postal o dirección verificada propia
       description: >
-        Lectura anónima para una sede activa que coincide con el CP. Solo muestra productos publicados,
-        activos y con precio válido, de categorías activas de esa sede. La carta sigue visible si la
-        sede está cerrada o en pausa; deliveryStatus indica su estado de reparto aproximado.
-        Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
-      security: []
+        Envía exactamente uno: postalCode (consulta anónima) o addressId (Bearer actual de Spring,
+        permiso checkout:write y dirección verificada propia). Solo se muestran productos publicados,
+        activos y con precio válido, de categorías activas de esa sede.
+        Con postalCode, la carta sigue visible si la sede está cerrada o en pausa.
+        Con addressId, un cierre o pausa devuelve su estado y una carta vacía con DELIVERY_UNAVAILABLE.
+        Si no hay cobertura, no se devuelve la carta. No se devuelven datos de la dirección.
+        Parámetros desconocidos, repetidos o ambos selectores devuelven 400.
+      security:
+        - {}
+        - legacyBearer: []
       parameters:
-        - {$ref: '#/components/parameters/CatalogPostalCode'}
+        - in: query
+          name: postalCode
+          schema: {type: string, pattern: '^[0-9]{5}$'}
+          description: Código postal de cinco cifras. Obligatorio si no se envía addressId.
+        - in: query
+          name: addressId
+          schema: {$ref: '#/components/schemas/Uuid'}
+          description: Dirección verificada propia. Obligatoria si no se envía postalCode; requiere sesión de cliente.
         - in: query
           name: categoryId
           schema: {$ref: '#/components/schemas/ExistingId'}
@@ -92,14 +104,19 @@ paths:
           description: Carta ordenada por nombre de categoría, nombre de producto e ID.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PublicMenuPage'}
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/PublicMenuPage'}
+                  - {$ref: '#/components/schemas/PublicVerifiedMenuPage'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '404':
-          description: Sede inexistente, interna, inactiva o fuera del CP consultado.
+          description: Sede inexistente, interna, inactiva o fuera de cobertura, o dirección no disponible para el titular.
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+        '503': {$ref: '#/components/responses/CatalogVerificationUnavailable'}
   /api/v1/catalog/restaurants/{restaurantId}/deactivation:
     parameters:
       - {$ref: '#/components/parameters/CatalogRestaurantId'}
@@ -656,6 +673,9 @@ components:
     CheckoutVerificationUnavailable:
       description: No hay un adaptador de verificación de direcciones y cobertura en este entorno.
       content: *problemContent
+    CatalogVerificationUnavailable:
+      description: La consulta por dirección verificada no está disponible en este entorno.
+      content: *problemContent
   schemas:
     CatalogPublicationStatus:
       type: string
@@ -780,6 +800,26 @@ components:
       unevaluatedProperties: false
       required: [restaurant, items]
       properties:
+        restaurant: {$ref: '#/components/schemas/PublicRestaurant'}
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/PublicMenuItem'}
+    PublicVerifiedMenuPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PageBase'}]
+      unevaluatedProperties: false
+      required: [coverageMode, currency, emptyState, restaurant, items]
+      properties:
+        coverageMode: {type: string, enum: [VERIFIED_ADDRESS]}
+        currency: {type: string, enum: [EUR]}
+        emptyState:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: {type: string, enum: [NO_FILTER_RESULTS, EMPTY_MENU, PAGE_OUT_OF_RANGE, DELIVERY_UNAVAILABLE]}
+            message: {type: string, minLength: 1}
         restaurant: {$ref: '#/components/schemas/PublicRestaurant'}
         items:
           type: array

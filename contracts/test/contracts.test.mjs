@@ -135,14 +135,15 @@ test('compra, cocina y reparto son un recorrido reproducible con el mismo pedido
   }
 });
 
-test('el catálogo público solo explora por CP y conserva el ámbito administrativo', () => {
+test('el catálogo conserva la exploración por CP y admite la carta por dirección propia', () => {
   for (const operationId of ['listPublicRestaurants', 'getPublicMenu']) {
     const route = operations.get(operationId);
-    assert.deepEqual(route.operation.security, []);
+    const menu = operationId === 'getPublicMenu';
+    assert.deepEqual(route.operation.security, menu ? [{}, { legacyBearer: [] }] : []);
     const query = route.parameters.map(element => resolve(openapi, element)).filter(({ in: location }) => location === 'query');
-    assert.deepEqual(query.map(({ name }) => name).sort(),
-      [operationId === 'getPublicMenu' ? 'categoryId' : 'typeId', 'page', 'postalCode', 'search', 'size'].sort());
-    assert.ok(query.find(({ name }) => name === 'postalCode').required);
+    const filters = menu ? ['addressId', 'categoryId'] : ['typeId'];
+    assert.deepEqual(query.map(({ name }) => name).sort(), [...filters, 'page', 'postalCode', 'search', 'size'].sort());
+    assert.equal(Boolean(query.find(({ name }) => name === 'postalCode').required), !menu);
   }
   for (const operationId of ['listCatalogProducts', 'createCatalogRestaurant', 'deactivateCatalogRestaurant',
     'createCatalogDish', 'setCatalogPublication']) {
@@ -164,8 +165,31 @@ test('el catálogo público solo explora por CP y conserva el ámbito administra
   assert.equal(getExchange('public-catalog-no-postal-results').response.body.emptyState.code, 'NO_POSTAL_RESULTS');
   assert.equal(getExchange('public-menu-outside-postal-code').response.body.code, 'catalog.not-found');
 
+  for (const exchange of exchanges.filter(({ operationId }) => operationId === 'getPublicMenu')) {
+    const { addressId, postalCode } = exchange.parameters.query;
+    assert.notEqual(Boolean(addressId), Boolean(postalCode), exchange.name);
+    if (exchange.response.status === 200) {
+      const { coverageMode } = exchange.response.body;
+      assert.equal(coverageMode, addressId ? 'VERIFIED_ADDRESS' : 'APPROXIMATE_POSTAL_CODE');
+      if (addressId) assert.equal(exchange.actor, 'client');
+    }
+  }
+  const precise = getExchange('public-menu-verified-address').response.body;
+  assert.equal(precise.restaurant.deliveryFeeMinor, getExchange('coverage-inside').response.body.deliveryFeeMinor);
+  const closed = getExchange('public-menu-verified-closed').response.body;
+  assert.equal(closed.emptyState.code, 'DELIVERY_UNAVAILABLE');
+  assert.deepEqual(closed.items, []);
+  assert.equal(getExchange('public-menu-verified-no-session').response.body.code, 'auth.session-required');
+
   const validMenu = httpValidator(schemas.PublicMenuPage);
-  assert.equal(validMenu({ ...shown, coverageMode: 'VERIFIED_ADDRESS' }), false);
+  const validVerifiedMenu = httpValidator(schemas.PublicVerifiedMenuPage);
+  assert.equal(validMenu(precise), false);
+  assert.equal(validVerifiedMenu(shown), false);
+  assert.equal(validMenu({ ...closed, coverageMode: 'APPROXIMATE_POSTAL_CODE' }), false);
+  const list = getExchange('public-catalog-search').response.body;
+  assert.equal(httpValidator(schemas.PublicRestaurantPage)({ ...list, coverageMode: 'VERIFIED_ADDRESS' }), false);
+  assert.equal(validVerifiedMenu({ ...precise, addressId: '00000000-0000-4000-8000-000000000001' }), false);
+  assert.equal(validVerifiedMenu({ ...precise, point: { latitude: 0, longitude: 0 } }), false);
   assert.equal(validMenu({ ...shown, restaurant: { ...shown.restaurant, pickupAddress: 'Calle ficticia 1' } }), false);
   assert.equal(validMenu({ ...shown, restaurant: { ...shown.restaurant, staff: [] } }), false);
   assert.equal(validMenu({ ...shown, items: [{ ...shown.items[0], status: 'DRAFT' }] }), false);
