@@ -34,7 +34,7 @@ import java.util.Set;
 public class BrowserSessionController {
 
     public static final String PATH = "/auth/session";
-    private static final String COOKIE = "luxury_session";
+    public static final String COOKIE = "luxury_session";
 
     private final AuthenticationService authentication;
     private final RefreshTokenService sessions;
@@ -61,10 +61,9 @@ public class BrowserSessionController {
     }
 
     private ResponseEntity<BrowserSession> startSession(User user, String previousToken) {
-        RefreshToken session = sessions.openBrowserSession(user);
-        sessions.revokeBrowserSession(previousToken);
+        RefreshToken session = sessions.openBrowserSession(user, previousToken);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                .header(HttpHeaders.SET_COOKIE, sessionCookie(session.getToken()).build().toString())
+                .header(HttpHeaders.SET_COOKIE, sessionCookie(session).toString())
                 .body(response(session));
     }
 
@@ -107,6 +106,10 @@ public class BrowserSessionController {
         return new BrowserSession(access.token(), access.expiresAt(),
                 new Profile(user.getUsername(), (user.getName() + " " + user.getSurnames()).strip(),
                         user.getEmail(), user.getRoles(), user.getCreatedAt()));
+    }
+
+    public ResponseCookie sessionCookie(RefreshToken session) {
+        return sessionCookie(session.getToken()).build();
     }
 
     private ResponseCookie.ResponseCookieBuilder sessionCookie(String value) {

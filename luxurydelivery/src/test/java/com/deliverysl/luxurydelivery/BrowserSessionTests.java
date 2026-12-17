@@ -77,6 +77,12 @@ class BrowserSessionTests {
     }
 
     @Test
+    void oidcRoutesAreAbsentByDefault() throws Exception {
+        mvc.perform(get(SESSION + "/oauth2/authorization/keycloak")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/login/oauth2/code/keycloak")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void rejectsUntrustedOriginsAndInvalidCredentials() throws Exception {
         mvc.perform(options(SESSION + "/login")
                         .header(HttpHeaders.ORIGIN, "http://untrusted.example")
