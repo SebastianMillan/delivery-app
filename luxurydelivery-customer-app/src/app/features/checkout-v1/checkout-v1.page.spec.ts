@@ -208,6 +208,71 @@ describe('checkout v1 por HTTP', () => {
     }
   });
 
+  it.each([409, 201])(
+    'respeta el intento guardado por otra pestaña ante un %i tardío',
+    async (status) => {
+      await enterWithCart();
+      await showQuote();
+      button('Iniciar intento').click();
+      const start = request('POST', `${api}/checkouts`);
+      const otherCheckout = { ...pending, checkoutId: '00000000-0000-4000-8000-000000000007' };
+      const stored = JSON.stringify({
+        checkoutId: otherCheckout.checkoutId,
+        cartRevision: cart.revision,
+      });
+      localStorage.setItem(storageKey, stored);
+
+      if (status === 409) {
+        start.flush({ code: 'checkout.revision-in-use' }, { status, statusText: 'Conflict' });
+      } else {
+        start.flush(pending, { status, statusText: 'Created' });
+      }
+      await render();
+
+      expect(localStorage.getItem(storageKey)).toBe(stored);
+      http.expectNone(attemptUrl);
+      request('GET', `${api}/checkouts/${otherCheckout.checkoutId}`).flush(otherCheckout);
+      await render();
+      expect(page.textContent).toContain(otherCheckout.checkoutId);
+      expect(page.textContent).toContain('Pago pendiente de verificación');
+    },
+  );
+
+  it.each(['clave', 'revisión'])(
+    'conserva un inicio incierto si otra pestaña cambió la %s',
+    async (field) => {
+      await enterWithCart();
+      await showQuote();
+      button('Iniciar intento').click();
+      const start = request('POST', `${api}/checkouts`);
+      const otherStart = {
+        key:
+          field === 'clave'
+            ? '00000000-0000-4000-8000-000000000008'
+            : start.request.headers.get('Idempotency-Key'),
+        request: {
+          quoteId: quote.quoteId,
+          cartRevision:
+            field === 'revisión' ? 'd0855e97-ce69-4d97-bab5-2fa120afde14' : cart.revision,
+        },
+      };
+      const stored = JSON.stringify(otherStart);
+      localStorage.setItem(storageKey, stored);
+      start.flush({ code: 'checkout.revision-in-use' }, { status: 409, statusText: 'Conflict' });
+      await render();
+
+      expect(localStorage.getItem(storageKey)).toBe(stored);
+      http.expectNone(`${api}/checkouts`);
+      button('Recuperar intento').click();
+      const retry = request('POST', `${api}/checkouts`);
+      expect(retry.request.headers.get('Idempotency-Key')).toBe(otherStart.key);
+      expect(retry.request.body).toEqual(otherStart.request);
+      retry.error(new ProgressEvent('network-error'));
+      await render();
+      expect(localStorage.getItem(storageKey)).toBe(stored);
+    },
+  );
+
   it.each([
     [
       'EXPIRED',

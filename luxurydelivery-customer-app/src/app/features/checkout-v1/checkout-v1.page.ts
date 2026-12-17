@@ -280,19 +280,44 @@ export class CheckoutV1Page {
   }
 
   private async send(pending: CheckoutStart, revision: number) {
-    let checkout: Checkout;
-    try {
-      checkout = await this.read(this.api.start(pending), revision);
-    } catch (error) {
-      const { code } = checkoutProblem(error);
-      if (revision === this.session.access.revision && code && REQUOTE.has(code)) {
-        this.save(null);
+    const result = await this.read(this.api.start(pending), revision).then(
+      (checkout) => ({ checkout }),
+      (error: unknown) => ({ error }),
+    );
+    if (revision !== this.session.access.revision) return;
+
+    const { attempt: saved, lateCharges } = this.readJournal();
+    const { cartRevision, quoteId } = pending.request;
+    if (
+      !saved ||
+      !('key' in saved) ||
+      saved.key !== pending.key ||
+      saved.request.cartRevision !== cartRevision ||
+      saved.request.quoteId !== quoteId
+    ) {
+      this.lateCharges.set(lateCharges);
+      this.savedAttempt.set(saved);
+      this.checkout.set(null);
+      this.quote.set(null);
+      if (!saved) {
+        this.cart.set(await this.readCart(revision));
+      } else if ('checkoutId' in saved) {
+        await this.getCheckout(saved.checkoutId, revision);
+      }
+      return;
+    }
+
+    if ('error' in result) {
+      const { code } = checkoutProblem(result.error);
+      if (code && REQUOTE.has(code)) {
+        this.writeJournal(null, lateCharges);
         this.quote.set(null);
       }
-      throw error;
+      throw result.error;
     }
-    this.save({ checkoutId: checkout.checkoutId, cartRevision: pending.request.cartRevision });
-    await this.getCheckout(checkout.checkoutId, revision);
+    const { checkoutId } = result.checkout;
+    this.writeJournal({ checkoutId, cartRevision }, lateCharges);
+    await this.getCheckout(checkoutId, revision);
   }
 
   private async getCheckout(checkoutId: string, revision: number) {
@@ -349,11 +374,15 @@ export class CheckoutV1Page {
   }
 
   private save(attempt: SavedAttempt | null, lateCharge?: KnownAttempt) {
-    const storage = this.storage();
     const { lateCharges } = this.readJournal();
     if (lateCharge && !lateCharges.some(({ checkoutId }) => checkoutId === lateCharge.checkoutId)) {
       lateCharges.push(lateCharge);
     }
+    this.writeJournal(attempt, lateCharges);
+  }
+
+  private writeJournal(attempt: SavedAttempt | null, lateCharges: KnownAttempt[]) {
+    const storage = this.storage();
     if (lateCharges.length) {
       storage.setItem(this.storageKey, JSON.stringify({ ...attempt, lateCharges }));
     } else if (attempt) {
