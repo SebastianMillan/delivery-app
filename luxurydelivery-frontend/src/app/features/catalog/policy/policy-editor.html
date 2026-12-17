@@ -1,0 +1,182 @@
+<div class="space-y-4 pb-5">
+  <p class="max-w-prose text-sm text-slate-300">
+    La política se aplica al reparto con dirección verificada. La pausa prevalece sobre el horario y los cierres.
+  </p>
+  <p role="status" class="feedback text-admin-gold">{{ notice() }}</p>
+  @if (reading()) {
+    <p class="text-slate-300">{{ needsReview() ? 'Consultando la versión del servidor…' : 'Cargando la política…' }}</p>
+  }
+  @if (loadError()) {
+    <p role="alert" class="text-rose-200">{{ loadError() }}</p>
+    <button type="button" class="catalog-button" (click)="load()">Reintentar consulta</button>
+  }
+
+  @if (needsReview()) {
+    <section class="space-y-3 rounded-lg border border-admin-gold/40 bg-admin-panel p-4" aria-labelledby="policy-conflict">
+      <h3 #conflictHeading id="policy-conflict" tabindex="-1" class="admin-focus font-semibold text-admin-gold">
+        La política cambió en el servidor
+      </h3>
+      <p role="alert" class="text-slate-100">No se guardó ningún cambio. Tu borrador se conserva.</p>
+      @if (latest()) {
+        <p class="text-slate-300">Se conservarán los cambios compatibles. Si ambas versiones cambiaron una sección,
+          elige cuál incorporar al borrador.</p>
+        @for (clash of clashes(); track clash.id) {
+          <div class="space-y-2 rounded-lg border border-white/15 p-3">
+            <label class="block font-semibold text-admin-ivory" [for]="'policy-choice-' + clash.id">{{ clash.label }}</label>
+            <dl class="grid gap-3 text-sm sm:grid-cols-2" [id]="'policy-comparison-' + clash.id">
+              <div>
+                <dt class="font-semibold text-admin-ivory">Tu borrador</dt>
+                <dd class="whitespace-pre-line text-slate-200">{{ clash.mine }}</dd>
+              </div>
+              <div>
+                <dt class="font-semibold text-admin-ivory">Servidor</dt>
+                <dd class="whitespace-pre-line text-slate-200">{{ clash.server }}</dd>
+              </div>
+            </dl>
+            <select class="admin-input max-w-md" [id]="'policy-choice-' + clash.id"
+              [attr.aria-describedby]="'policy-comparison-' + clash.id" #choice
+              [value]="choices()[clash.id] ?? ''" (change)="choose(clash.id, choice.value)">
+              <option value="">Elige una versión</option>
+              <option value="mine">Mantener mi borrador en esta sección</option>
+              <option value="server">Usar la versión del servidor en esta sección</option>
+            </select>
+          </div>
+        } @empty {
+          <p class="text-slate-300">Los cambios no se solapan.</p>
+        }
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="catalog-button text-admin-gold" [disabled]="!reviewReady()"
+            (click)="applyReview()">Incorporar revisión al borrador</button>
+          <button type="button" class="catalog-button" (click)="discardDraft()">Descartar mi borrador y usar el servidor</button>
+        </div>
+      }
+    </section>
+  }
+
+  @if (base(); as snapshot) {
+    @if (snapshot.policy === null) {
+      <p class="rounded-lg bg-admin-panel px-3 py-2 text-admin-ivory">Esta sede todavía no tiene una política de reparto.</p>
+    }
+
+    <form method="post" ngNativeValidate autocomplete="off" aria-label="Política de reparto" (ngSubmit)="save()">
+      <fieldset class="space-y-5" [disabled]="saving() || needsReview()">
+        <legend class="sr-only">Editar política de reparto</legend>
+        <div class="flex flex-wrap items-start gap-4">
+          <div class="admin-field max-w-md grow">
+            <label for="policy-zone">Zona horaria de la sede</label>
+            @let zoneError = fields()['policy.timeZone'];
+            <input #zoneInput id="policy-zone" class="admin-input" name="timeZone" type="text" list="policy-time-zones"
+              required maxlength="100" spellcheck="false" autocapitalize="off"
+              [ngModel]="draft().timeZone" (ngModelChange)="update('timeZone', $event)"
+              [attr.aria-describedby]="zoneError ? 'policy-zone-help policy-zone-error' : 'policy-zone-help'"
+              [attr.aria-invalid]="!!zoneError">
+            <datalist id="policy-time-zones">
+              <option value="Europe/Madrid"></option>
+              <option value="Atlantic/Canary"></option>
+            </datalist>
+            <p id="policy-zone-help" class="text-slate-300">Introduce un identificador IANA, por ejemplo Europe/Madrid.</p>
+            @if (zoneError) { <p id="policy-zone-error" class="text-rose-200">{{ zoneError.join(' ') }}</p> }
+          </div>
+          <label for="policy-paused" class="inline-flex min-h-11 items-center gap-2 px-2">
+            <input id="policy-paused" class="admin-focus size-5 accent-admin-gold" name="paused" type="checkbox"
+              [ngModel]="draft().paused" (ngModelChange)="update('paused', $event)">
+            Pausar el reparto
+          </label>
+        </div>
+
+        <fieldset class="space-y-3 rounded-lg border border-white/15 p-3" aria-describedby="policy-openings-help">
+          <legend class="px-1 font-semibold text-admin-ivory">Horario semanal</legend>
+          <p id="policy-openings-help" class="max-w-prose text-sm text-slate-300">
+            Usa la hora local de la sede (HH:MM). Si el cierre es anterior a la apertura, termina al día siguiente.
+            Usa 00:00–00:00 para abrir todo el día.
+          </p>
+          @for (opening of draft().openings; track $index; let i = $index) {
+            <fieldset #openingRow tabindex="-1" class="admin-focus rounded-lg border border-white/15 p-3">
+              <legend class="px-1 text-sm text-slate-300">Tramo {{ i + 1 }}</legend>
+              <div class="flex flex-wrap items-end gap-3">
+                <label class="admin-field" [for]="'policy-day-' + i">Día
+                  <select class="admin-input" [id]="'policy-day-' + i" [name]="'day-' + i"
+                    [ngModel]="opening.day" (ngModelChange)="editOpening(i, { day: $event })">
+                    @for (day of days; track day[0]) { <option [value]="day[0]">{{ day[1] }}</option> }
+                  </select>
+                </label>
+                <label class="admin-field" [for]="'policy-opens-' + i">Apertura
+                  <input class="admin-input w-36 tabular-nums" [id]="'policy-opens-' + i" [name]="'opens-' + i"
+                    required [pattern]="timePattern" title="Usa HH:MM; puedes añadir segundos" placeholder="12:00"
+                    [ngModel]="opening.opensAt" (ngModelChange)="editOpening(i, { opensAt: $event })">
+                </label>
+                @let openingError = fields()['policy.openings[' + i + '].closesAt'];
+                <label class="admin-field" [for]="'policy-closes-' + i">Cierre
+                  <input class="admin-input w-36 tabular-nums" [id]="'policy-closes-' + i" [name]="'closes-' + i"
+                    required [pattern]="timePattern" title="Usa HH:MM; puedes añadir segundos" placeholder="15:30"
+                    [ngModel]="opening.closesAt" (ngModelChange)="editOpening(i, { closesAt: $event })"
+                    [attr.aria-invalid]="!!openingError"
+                    [attr.aria-describedby]="openingError ? 'policy-opening-error-' + i : null">
+                </label>
+                <button type="button" class="catalog-button" [attr.aria-label]="'Quitar tramo ' + (i + 1)"
+                  (click)="removeRow('openings', i)">Quitar tramo</button>
+              </div>
+              @if (openingError) {
+                <p class="mt-2 text-sm text-rose-200" [id]="'policy-opening-error-' + i">{{ openingError.join(' ') }}</p>
+              }
+            </fieldset>
+          } @empty {
+            <p class="text-sm text-slate-300">Sin tramos semanales. No habrá horario de servicio.</p>
+          }
+          <button type="button" class="catalog-button" [disabled]="draft().openings.length >= maxRows"
+            (click)="addOpening()">Añadir tramo</button>
+        </fieldset>
+
+        <fieldset class="space-y-3 rounded-lg border border-white/15 p-3" aria-describedby="policy-closures-help">
+          <legend class="px-1 font-semibold text-admin-ivory">Cierres excepcionales</legend>
+          <p id="policy-closures-help" class="max-w-prose text-sm text-slate-300">
+            Indica fechas y horas en UTC, independientemente de la zona de la sede. El fin debe ser posterior al inicio.
+          </p>
+          @for (closure of draft().closures; track $index; let i = $index) {
+            <fieldset #closureRow tabindex="-1" class="admin-focus space-y-3 rounded-lg border border-white/15 p-3">
+              <legend class="px-1 text-sm text-slate-300">Cierre excepcional {{ i + 1 }}</legend>
+              @for (edge of closureEdges; track edge.time) {
+                @let closureError = fields()['policy.closures[' + i + '].' + edge.field];
+                <div class="flex flex-wrap items-end gap-3">
+                  <label class="admin-field" [for]="'policy-' + edge.date + '-' + i">{{ edge.label }}: fecha UTC
+                    <input type="date" class="admin-input" [id]="'policy-' + edge.date + '-' + i" [name]="edge.date + '-' + i"
+                      min="0001-01-01" max="9999-12-31" required
+                      [ngModel]="closure[edge.date]" (ngModelChange)="editClosure(i, edge.date, $event)"
+                      [attr.aria-invalid]="!!closureError"
+                      [attr.aria-describedby]="closureError ? 'policy-' + edge.field + '-error-' + i : null">
+                  </label>
+                  <label class="admin-field" [for]="'policy-' + edge.time + '-' + i">{{ edge.label }}: hora UTC
+                    <input class="admin-input w-36 tabular-nums" [id]="'policy-' + edge.time + '-' + i" [name]="edge.time + '-' + i"
+                      required [pattern]="timePattern" title="Usa HH:MM; puedes añadir segundos" placeholder="00:00"
+                      [ngModel]="closure[edge.time]" (ngModelChange)="editClosure(i, edge.time, $event)"
+                      [attr.aria-invalid]="!!closureError"
+                      [attr.aria-describedby]="closureError ? 'policy-' + edge.field + '-error-' + i : null">
+                  </label>
+                </div>
+                @if (closureError) {
+                  <p class="text-sm text-rose-200" [id]="'policy-' + edge.field + '-error-' + i">{{ closureError.join(' ') }}</p>
+                }
+              }
+              <button type="button" class="catalog-button" [attr.aria-label]="'Quitar cierre excepcional ' + (i + 1)"
+                (click)="removeRow('closures', i)">Quitar cierre</button>
+            </fieldset>
+          } @empty {
+            <p class="text-sm text-slate-300">Sin cierres excepcionales.</p>
+          }
+          <button type="button" class="catalog-button" [disabled]="draft().closures.length >= maxRows"
+            (click)="addClosure()">Añadir cierre</button>
+        </fieldset>
+      </fieldset>
+      <p class="feedback text-rose-200" role="alert">{{ saveError() }}</p>
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <button type="submit" class="catalog-button text-admin-gold"
+          [attr.aria-disabled]="saving() || needsReview() || !dirty() || null">
+          {{ saving() ? 'Guardando…' : 'Guardar política' }}
+        </button>
+        @if (dirty() && !needsReview()) {
+          <button type="button" class="catalog-button" [disabled]="saving()" (click)="discardDraft()">Descartar cambios</button>
+        }
+      </div>
+    </form>
+  }
+</div>

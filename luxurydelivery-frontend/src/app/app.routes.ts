@@ -6,6 +6,7 @@ import { AdminEntityPage } from './features/admin/pages/admin-entity-page/admin-
 import { adminGuard, adminLayoutMatch, authGuard, catalogGuard, guestGuard } from './core/guards/auth-guard';
 import { ProfilePage } from './features/auth/profile/profile';
 import { operationsDemoRoutes } from './features/operations/operations-demo.routes';
+import type { CatalogPage } from './features/catalog/pages/catalog-page';
 
 export const routes: Routes = [
   { path: 'login', component: Login, canActivate: [guestGuard], title: 'Acceso | Luxury Delivery' },
@@ -18,6 +19,7 @@ export const routes: Routes = [
       {
         path: '',
         loadComponent: () => import('./features/catalog/pages/catalog-page').then((module) => module.CatalogPage),
+        canDeactivate: [(page: CatalogPage) => page.canLeavePolicy()],
         title: 'Carta por sede | Luxury Delivery'
       }
     ]

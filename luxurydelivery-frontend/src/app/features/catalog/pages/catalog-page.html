@@ -6,8 +6,8 @@
   </div>
   <label for="catalog-site" class="admin-field mt-5 sm:mt-0 sm:min-w-52">
     Sede
-    <select id="catalog-site" class="admin-input" [value]="siteId()" [disabled]="!!pending()" #siteSelect
-      (change)="selectSite(siteSelect.value)">
+    <select id="catalog-site" class="admin-input" [value]="siteId()" [disabled]="!!pending() || !!policyEditor()?.saving()" #siteSelect
+      (change)="changeSite(siteSelect)">
       @for (id of siteIds(); track id) {
         <option [value]="id" [selected]="id === siteId()">{{ sites().get(id)?.name ?? 'Sede #' + id }}</option>
       }
@@ -23,6 +23,22 @@
   <button type="button" class="catalog-button mb-4" (click)="loadSiteDetails()">Recargar datos de las sedes</button>
 } @else if (site()?.active === false) {
   <p class="mb-4 text-slate-200">Esta sede está de baja. Puedes consultar su carta, pero no modificarla.</p>
+}
+
+@if (siteId()) {
+  <details #policyPanel class="mb-5 rounded-xl border border-white/10 bg-admin-rail px-5 sm:px-6"
+    (toggle)="policyPanel.open && policyOpened.set(true)">
+    <summary class="admin-focus min-h-11 cursor-pointer py-3 font-semibold text-admin-ivory">
+      Horario y disponibilidad de reparto
+    </summary>
+    @if (policyOpened()) {
+      @for (id of siteIds(); track id) {
+        @if (id === siteId()) {
+          <app-policy-editor [restaurantId]="id" />
+        }
+      }
+    }
+  </details>
 }
 
 <section class="rounded-xl border border-white/10 bg-admin-rail p-5 sm:p-6" aria-labelledby="catalog-products">

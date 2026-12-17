@@ -4,22 +4,27 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { catchError, finalize, forkJoin, map, of, Subject, switchMap } from 'rxjs';
 import { CatalogAccess } from '../../../core/services/catalog-access';
+import { Auth } from '../../../core/services/auth';
 import {
   CatalogApi, CatalogOption, CatalogPageResult, CatalogProduct, CatalogSite, CreateDish, PublicationStatus,
 } from '../catalog-api';
+import { PolicyEditor } from '../policy/policy-editor';
 
 @Component({
   selector: 'app-catalog-page',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, PolicyEditor],
   templateUrl: './catalog-page.html',
   styleUrl: './catalog-page.css',
 })
 export class CatalogPage {
   private readonly api = inject(CatalogApi);
+  private readonly auth = inject(Auth);
   private readonly destroyRef = inject(DestroyRef);
   private readonly queries = new Subject<{ restaurantId: string; search: string; page: number }>();
   private readonly productsHeading = viewChild.required<ElementRef<HTMLHeadingElement>>('productsHeading');
   private readonly draftHeading = viewChild<ElementRef<HTMLHeadingElement>>('draftHeading');
+  protected readonly policyEditor = viewChild(PolicyEditor);
+  protected readonly policyOpened = signal(false);
   protected readonly query = signal({ search: '', page: 0 });
 
   protected readonly siteIds = signal<string[]>([]);
@@ -110,6 +115,17 @@ export class CatalogPage {
     this.page.set(null);
     this.clearFeedback();
     this.loadProducts(0, '');
+  }
+
+  protected changeSite(select: HTMLSelectElement): void {
+    if (select.value !== this.siteId() && this.canLeavePolicy()) this.selectSite(select.value);
+    select.value = this.siteId();
+  }
+
+  canLeavePolicy(): boolean {
+    const editor = this.policyEditor();
+    if (!editor || !this.auth.profile()) return true;
+    return !editor.saving() && (!editor.dirty() || window.confirm('¿Descartar los cambios sin guardar de la política de reparto?'));
   }
 
   protected search(): void {
