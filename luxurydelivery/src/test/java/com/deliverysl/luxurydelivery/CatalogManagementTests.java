@@ -58,11 +58,14 @@ class CatalogManagementTests {
                 .andReturn().getResponse().getContentAsString();
         String createdId = json.readTree(creation).get("productId").asText();
         nearby("41001").andExpect(jsonPath("$[*].menu[*].name", not(hasItem("Tortilla de prueba"))));
+        publicMenu().andExpect(jsonPath("$.items").isEmpty());
         quote(customer, createdId).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("order.product-unavailable"));
 
         publication(operator, 101, createdId, "PUBLISHED").andExpect(status().isOk());
         nearby("41001").andExpect(jsonPath("$[*].menu[?(@.name == 'Tortilla de prueba')].allergens[*]", hasItem("Huevo")));
+        publicMenu().andExpect(jsonPath("$.items[*].productId", contains(createdId)))
+                .andExpect(jsonPath("$.items[0].allergens", contains("Huevo")));
         quote(customer, createdId).andExpect(status().isOk());
         mvc.perform(post("/cart/items").header(HttpHeaders.AUTHORIZATION, customer).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"restaurantId\":101,\"productId\":" + createdId + "}"))
@@ -70,11 +73,13 @@ class CatalogManagementTests {
 
         publication(operator, 101, createdId, "PAUSED").andExpect(status().isOk());
         nearby("41001").andExpect(jsonPath("$[*].menu[*].name", not(hasItem("Tortilla de prueba"))));
+        publicMenu().andExpect(jsonPath("$.items").isEmpty());
         quote(customer, createdId).andExpect(status().isConflict());
         publication(operator, 101, createdId, "PUBLISHED").andExpect(status().isOk());
         publication(operator, 101, createdId, "SOLD_OUT").andExpect(status().isOk());
         publication(operator, 101, createdId, "SOLD_OUT").andExpect(status().isOk());
         nearby("41001").andExpect(jsonPath("$[*].menu[*].name", not(hasItem("Tortilla de prueba"))));
+        publicMenu().andExpect(jsonPath("$.items").isEmpty());
         quote(customer, createdId).andExpect(status().isConflict());
         mvc.perform(get("/cart").header(HttpHeaders.AUTHORIZATION, customer))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].available").value(false));
@@ -200,6 +205,11 @@ class CatalogManagementTests {
 
     private ResultActions nearby(String postalCode) throws Exception {
         return mvc.perform(get("/catalog/nearby").param("postalCode", postalCode)).andExpect(status().isOk());
+    }
+
+    private ResultActions publicMenu() throws Exception {
+        return mvc.perform(get(CATALOG + "/101/menu").param("postalCode", "41001").param("search", "tortilla de prueba"))
+                .andExpect(status().isOk());
     }
 
     private ResultActions quote(String customer, String productId) throws Exception {

@@ -19,6 +19,32 @@ paths:
               schema: {$ref: '#/components/schemas/Me'}
         '401': {$ref: '#/components/responses/Unauthorized'}
   /api/v1/catalog/restaurants:
+    get:
+      operationId: listPublicRestaurants
+      summary: Explorar restaurantes por código postal aproximado
+      description: >
+        Lectura anónima. Lista sedes activas con carta publicada que coinciden con el CP de descubrimiento.
+        Incluye sedes cerradas o en pausa, identificadas por deliveryStatus. El resultado orienta la exploración:
+        no confirma cobertura de una dirección, disponibilidad de compra ni tarifa final.
+        Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/CatalogPostalCode'}
+        - in: query
+          name: typeId
+          schema: {$ref: '#/components/schemas/ExistingId'}
+          description: Tipo de cocina activo de la sede.
+        - {$ref: '#/components/parameters/PublicCatalogSearch'}
+        - {$ref: '#/components/parameters/PublicCatalogPage'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Página ordenada por nombre de sede e ID, con próximos pasos si está vacía.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicRestaurantPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
     post:
       operationId: createCatalogRestaurant
       summary: Crear una sede con su categoría por defecto
@@ -40,6 +66,40 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/catalog/restaurants/{restaurantId}/menu:
+    parameters:
+      - {$ref: '#/components/parameters/CatalogRestaurantId'}
+    get:
+      operationId: getPublicMenu
+      summary: Consultar la carta publicada de una sede por código postal aproximado
+      description: >
+        Lectura anónima para una sede activa que coincide con el CP. Solo muestra productos publicados,
+        activos y con precio válido, de categorías activas de esa sede. La carta sigue visible si la
+        sede está cerrada o en pausa; deliveryStatus indica su estado de reparto aproximado.
+        Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/CatalogPostalCode'}
+        - in: query
+          name: categoryId
+          schema: {$ref: '#/components/schemas/ExistingId'}
+          description: Identificador de la categoría de esta sede.
+        - {$ref: '#/components/parameters/PublicCatalogSearch'}
+        - {$ref: '#/components/parameters/PublicCatalogPage'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Carta ordenada por nombre de categoría, nombre de producto e ID.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublicMenuPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404':
+          description: Sede inexistente, interna, inactiva o fuera del CP consultado.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /api/v1/catalog/restaurants/{restaurantId}/deactivation:
     parameters:
       - {$ref: '#/components/parameters/CatalogRestaurantId'}
@@ -528,6 +588,21 @@ components:
       name: restaurantId
       required: true
       schema: {$ref: '#/components/schemas/ExistingId'}
+    CatalogPostalCode:
+      in: query
+      name: postalCode
+      required: true
+      schema: {type: string, pattern: '^[0-9]{5}$'}
+      description: Código postal de cinco cifras para exploración aproximada.
+    PublicCatalogSearch:
+      in: query
+      name: search
+      schema: {type: string, maxLength: 100}
+      description: Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas.
+    PublicCatalogPage:
+      in: query
+      name: page
+      schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
     OrderId:
       in: path
       name: orderId
@@ -633,6 +708,83 @@ components:
           type: array
           maxItems: 100
           items: {$ref: '#/components/schemas/CatalogProduct'}
+    PublicRestaurant:
+      type: object
+      additionalProperties: false
+      required: [restaurantId, name, description, location, image, typeId, cuisine, rating, deliveryStatus, deliveryFeeMinor, leadMinutes]
+      properties:
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        name: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        location: {type: [string, 'null']}
+        image: {type: [string, 'null']}
+        typeId:
+          anyOf:
+            - {$ref: '#/components/schemas/ExistingId'}
+            - {type: 'null'}
+        cuisine: {type: [string, 'null']}
+        rating: {type: number}
+        deliveryStatus: {type: string, enum: [OPEN, CLOSED, PAUSED]}
+        deliveryFeeMinor:
+          description: Tarifa orientativa; null si la sede no está abierta.
+          anyOf:
+            - {$ref: '#/components/schemas/MinorUnits'}
+            - {type: 'null'}
+        leadMinutes:
+          type: [integer, 'null']
+          minimum: 0
+          description: Plazo orientativo; null si la sede no está abierta.
+    PublicMenuItem:
+      type: object
+      additionalProperties: false
+      required: [productId, name, description, categoryId, category, image, priceMinor, allergens]
+      properties:
+        productId: {$ref: '#/components/schemas/ExistingId'}
+        name: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        categoryId: {$ref: '#/components/schemas/ExistingId'}
+        category: {type: [string, 'null']}
+        image: {type: [string, 'null']}
+        priceMinor: {$ref: '#/components/schemas/MinorUnits'}
+        allergens:
+          type: array
+          items: {type: string}
+    PublicCatalogEmptyState:
+      type: [object, 'null']
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code: {type: string, enum: [NO_POSTAL_RESULTS, NO_FILTER_RESULTS, EMPTY_MENU, PAGE_OUT_OF_RANGE]}
+        message: {type: string, minLength: 1}
+    PublicCatalogPageBase:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PageBase'}]
+      required: [coverageMode, currency, emptyState]
+      properties:
+        coverageMode: {type: string, enum: [APPROXIMATE_POSTAL_CODE]}
+        currency: {type: string, enum: [EUR]}
+        emptyState: {$ref: '#/components/schemas/PublicCatalogEmptyState'}
+    PublicRestaurantPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PublicCatalogPageBase'}]
+      unevaluatedProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/PublicRestaurant'}
+    PublicMenuPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PublicCatalogPageBase'}]
+      unevaluatedProperties: false
+      required: [restaurant, items]
+      properties:
+        restaurant: {$ref: '#/components/schemas/PublicRestaurant'}
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/PublicMenuItem'}
     ExistingId:
       type: string
       pattern: '^[1-9][0-9]{0,18}$'

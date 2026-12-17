@@ -28,13 +28,39 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Explorar restaurantes por código postal aproximado
+         * @description Lectura anónima. Lista sedes activas con carta publicada que coinciden con el CP de descubrimiento. Incluye sedes cerradas o en pausa, identificadas por deliveryStatus. El resultado orienta la exploración: no confirma cobertura de una dirección, disponibilidad de compra ni tarifa final. Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
+         */
+        get: operations["listPublicRestaurants"];
         put?: never;
         /**
          * Crear una sede con su categoría por defecto
          * @description Requiere el permiso efectivo de plataforma. La sede se crea sin cobertura configurada.
          */
         post: operations["createCatalogRestaurant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/restaurants/{restaurantId}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar la carta publicada de una sede por código postal aproximado
+         * @description Lectura anónima para una sede activa que coincide con el CP. Solo muestra productos publicados, activos y con precio válido, de categorías activas de esa sede. La carta sigue visible si la sede está cerrada o en pausa; deliveryStatus indica su estado de reparto aproximado. Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
+         */
+        get: operations["getPublicMenu"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -482,6 +508,51 @@ export interface components {
         CatalogProductPage: {
             items: components["schemas"]["CatalogProduct"][];
         } & components["schemas"]["PageBase"];
+        PublicRestaurant: {
+            restaurantId: components["schemas"]["ExistingId"];
+            name: string | null;
+            description: string | null;
+            location: string | null;
+            image: string | null;
+            typeId: components["schemas"]["ExistingId"] | null;
+            cuisine: string | null;
+            rating: number;
+            /** @enum {string} */
+            deliveryStatus: "OPEN" | "CLOSED" | "PAUSED";
+            /** @description Tarifa orientativa; null si la sede no está abierta. */
+            deliveryFeeMinor: components["schemas"]["MinorUnits"] | null;
+            /** @description Plazo orientativo; null si la sede no está abierta. */
+            leadMinutes: number | null;
+        };
+        PublicMenuItem: {
+            productId: components["schemas"]["ExistingId"];
+            name: string | null;
+            description: string | null;
+            categoryId: components["schemas"]["ExistingId"];
+            category: string | null;
+            image: string | null;
+            priceMinor: components["schemas"]["MinorUnits"];
+            allergens: string[];
+        };
+        PublicCatalogEmptyState: {
+            /** @enum {string} */
+            code: "NO_POSTAL_RESULTS" | "NO_FILTER_RESULTS" | "EMPTY_MENU" | "PAGE_OUT_OF_RANGE";
+            message: string;
+        } | null;
+        PublicCatalogPageBase: {
+            /** @enum {string} */
+            coverageMode: "APPROXIMATE_POSTAL_CODE";
+            /** @enum {string} */
+            currency: "EUR";
+            emptyState: components["schemas"]["PublicCatalogEmptyState"];
+        } & components["schemas"]["PageBase"];
+        PublicRestaurantPage: {
+            items: components["schemas"]["PublicRestaurant"][];
+        } & components["schemas"]["PublicCatalogPageBase"];
+        PublicMenuPage: {
+            restaurant: components["schemas"]["PublicRestaurant"];
+            items: components["schemas"]["PublicMenuItem"][];
+        } & components["schemas"]["PublicCatalogPageBase"];
         /** @description Identificador decimal opaco de un recurso existente. */
         ExistingId: string;
         /** Format: uuid */
@@ -871,6 +942,11 @@ export interface components {
     };
     parameters: {
         CatalogRestaurantId: components["schemas"]["ExistingId"];
+        /** @description Código postal de cinco cifras para exploración aproximada. */
+        CatalogPostalCode: string;
+        /** @description Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas. */
+        PublicCatalogSearch: string;
+        PublicCatalogPage: number;
         OrderId: components["schemas"]["ExistingId"];
         AssignmentId: components["schemas"]["Uuid"];
         View: "CLIENT" | "KITCHEN" | "DISPATCH" | "RIDER" | "SUPPORT";
@@ -904,6 +980,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    listPublicRestaurants: {
+        parameters: {
+            query: {
+                /** @description Código postal de cinco cifras para exploración aproximada. */
+                postalCode: components["parameters"]["CatalogPostalCode"];
+                /** @description Tipo de cocina activo de la sede. */
+                typeId?: components["schemas"]["ExistingId"];
+                /** @description Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas. */
+                search?: components["parameters"]["PublicCatalogSearch"];
+                page?: components["parameters"]["PublicCatalogPage"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página ordenada por nombre de sede e ID, con próximos pasos si está vacía. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicRestaurantPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     createCatalogRestaurant: {
         parameters: {
             query?: never;
@@ -930,6 +1037,48 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getPublicMenu: {
+        parameters: {
+            query: {
+                /** @description Código postal de cinco cifras para exploración aproximada. */
+                postalCode: components["parameters"]["CatalogPostalCode"];
+                /** @description Identificador de la categoría de esta sede. */
+                categoryId?: components["schemas"]["ExistingId"];
+                /** @description Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas. */
+                search?: components["parameters"]["PublicCatalogSearch"];
+                page?: components["parameters"]["PublicCatalogPage"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Carta ordenada por nombre de categoría, nombre de producto e ID. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicMenuPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description Sede inexistente, interna, inactiva o fuera del CP consultado. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     deactivateCatalogRestaurant: {

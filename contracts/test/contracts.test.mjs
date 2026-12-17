@@ -135,6 +135,42 @@ test('compra, cocina y reparto son un recorrido reproducible con el mismo pedido
   }
 });
 
+test('el catálogo público solo explora por CP y conserva el ámbito administrativo', () => {
+  for (const operationId of ['listPublicRestaurants', 'getPublicMenu']) {
+    const route = operations.get(operationId);
+    assert.deepEqual(route.operation.security, []);
+    const query = route.parameters.map(element => resolve(openapi, element)).filter(({ in: location }) => location === 'query');
+    assert.deepEqual(query.map(({ name }) => name).sort(),
+      [operationId === 'getPublicMenu' ? 'categoryId' : 'typeId', 'page', 'postalCode', 'search', 'size'].sort());
+    assert.ok(query.find(({ name }) => name === 'postalCode').required);
+  }
+  for (const operationId of ['listCatalogProducts', 'createCatalogRestaurant', 'deactivateCatalogRestaurant',
+    'createCatalogDish', 'setCatalogPublication']) {
+    assert.deepEqual(operations.get(operationId).operation.security, [{ legacyBearer: [] }]);
+  }
+
+  const { schemas } = openapi.components;
+  const listed = getExchange('public-catalog-search').response.body.items[0];
+  const { request, response: { body: shown } } = getExchange('public-menu-paused');
+  const after = getExchange('public-menu-filtered-sold-out');
+  assert.equal(listed.restaurantId, shown.restaurant.restaurantId);
+  assert.equal(listed.deliveryStatus, 'OPEN');
+  assert.equal(shown.restaurant.deliveryStatus, 'PAUSED');
+  assert.equal(shown.restaurant.deliveryFeeMinor, null);
+  assert.equal(shown.items[0].productId, getExchange('catalog-dish-sold-out').response.body.productId);
+  assert.deepEqual(after.request, request);
+  assert.deepEqual(after.response.body.items, []);
+  assert.equal(after.response.body.emptyState.code, 'NO_FILTER_RESULTS');
+  assert.equal(getExchange('public-catalog-no-postal-results').response.body.emptyState.code, 'NO_POSTAL_RESULTS');
+  assert.equal(getExchange('public-menu-outside-postal-code').response.body.code, 'catalog.not-found');
+
+  const validMenu = httpValidator(schemas.PublicMenuPage);
+  assert.equal(validMenu({ ...shown, coverageMode: 'VERIFIED_ADDRESS' }), false);
+  assert.equal(validMenu({ ...shown, restaurant: { ...shown.restaurant, pickupAddress: 'Calle ficticia 1' } }), false);
+  assert.equal(validMenu({ ...shown, restaurant: { ...shown.restaurant, staff: [] } }), false);
+  assert.equal(validMenu({ ...shown, items: [{ ...shown.items[0], status: 'DRAFT' }] }), false);
+});
+
 test('el OpenAPI rechaza datos de entrega fuera de su vista y exige PIN para entregar', () => {
   const { schemas } = openapi.components;
   const queue = getExchange('kitchen-queue').response.body;

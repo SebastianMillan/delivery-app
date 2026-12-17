@@ -1,6 +1,6 @@
 # Contratos de Luxury Delivery · BASE-03
 
-`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring ya sirve [`/api/v1/me`](../luxurydelivery/auth-01.md), catálogo administrativo, cotizaciones e intentos con Bearer legado. [`mobile-oidc`](../luxurydelivery/auth-02.md) añade Bearer OIDC para `/api/v1/me`, y [GEO-01](../luxurydelivery/geo-01.md) sirve direcciones y cobertura en el sandbox. Las fixtures sintéticas permiten probar las rutas que aún no están integradas. El OpenAPI legacy se conserva aparte para comprobar la compatibilidad de los consumidores existentes.
+`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring sirve el catálogo público por código postal y, con Bearer legado, [`/api/v1/me`](../luxurydelivery/auth-01.md), catálogo administrativo, cotizaciones e intentos. [`mobile-oidc`](../luxurydelivery/auth-02.md) añade Bearer OIDC para `/api/v1/me`. [GEO-01](../luxurydelivery/geo-01.md) sirve direcciones y cobertura en el sandbox. El OpenAPI legacy se conserva aparte para verificar la compatibilidad.
 
 | Archivo | Alcance |
 | --- | --- |
@@ -14,6 +14,7 @@
 | Titular | Operación | Ruta |
 | --- | --- | --- |
 | AUTH | Identidad, roles y membresías de la sesión | `GET /api/v1/me` |
+| CAT | Explorar sedes y cartas activas por CP, sin sesión | `GET /api/v1/catalog/restaurants`, `GET /api/v1/catalog/restaurants/{restaurantId}/menu` |
 | CAT | Alta y baja lógica de sedes (plataforma) | `POST /api/v1/catalog/restaurants`, `PUT /api/v1/catalog/restaurants/{restaurantId}/deactivation` |
 | CAT | Buscar productos, crear borrador y actualizar la publicación en una sede | `GET …/{restaurantId}/products`, `POST …/{restaurantId}/dishes`, `PUT …/{restaurantId}/products/{productId}/publication` (bajo `/api/v1/catalog/restaurants`) |
 | GEO | Verificar y rectificar un destino sintético | `POST /api/v1/addresses` |
@@ -36,6 +37,13 @@
 - Kafka: `orders.events.v1` con clave `orderId` (igual a `aggregateId`), `eventId` estable para deduplicar y `eventSequence` creciente por pedido. Los mensajes llevan referencias opacas y estados, sin direcciones, coordenadas, texto libre, PIN, tokens ni datos de pago del proveedor.
 
 La fixture de identidades está en [`fixtures/identities.json`](fixtures/identities.json). Referencias fijas del recorrido: restaurante `"101"`, segundo restaurante `"102"`, pedido `"201"`; cliente `"101"`, cocina `"102"`, despacho `"103"`, soporte `"104"`, riders `"105"`/`"106"`, cocina de la segunda sede `"107"`, admin local `"108"` y admin de plataforma `"109"`. Los IDs solo son únicos dentro de su tipo.
+
+### Exploración pública por código postal
+
+- Solo los dos `GET` públicos de catálogo v1 se consultan sin sesión. `postalCode` es obligatorio y tiene cinco cifras. El listado permite `typeId` y la carta `categoryId`; ambas admiten búsqueda literal por nombre (`search`, sin distinguir mayúsculas), `page` (0 a 1 000 000) y `size`. `GET /catalog/nearby` sigue siendo el contrato de la app actual.
+- El listado incluye sedes activas con al menos un producto público en el CP. La carta puede quedar vacía si se agotan todos los productos. `deliveryStatus` vale `OPEN`, `CLOSED` o `PAUSED` según la política aproximada; las sedes cerradas o en pausa muestran su carta publicada y no ofrecen tarifa o plazo. `emptyState` indica si conviene cambiar el CP, quitar filtros, volver al listado o volver a la primera página. Una sede inexistente, interna, inactiva o de otro CP devuelve el mismo `404`.
+- `coverageMode: APPROXIMATE_POSTAL_CODE` indica que no se ha verificado el destino. Ambos endpoints rechazan parámetros desconocidos o repetidos, incluidos `addressId` y coordenadas. Al integrar GEO-01, la consulta precisa deberá autenticar al cliente y obtener un punto exclusivamente de `VerifiedAddressResolver.resolve(addressId, customerId)` antes de consultar `VerifiedDeliveryCoverage`. Una dirección ajena, inexistente o no verificada se trata como no disponible, sin cambiar a CP. La compra vuelve a evaluar su propia cobertura.
+- Las fixtures `public-catalog-search`, `public-catalog-no-postal-results` y `public-menu-*` cubren búsqueda, CP vacío, carta en pausa, producto agotado y carta fuera del CP.
 
 ### Ámbitos y vistas de ejemplo
 
