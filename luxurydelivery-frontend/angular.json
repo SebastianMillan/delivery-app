@@ -50,6 +50,14 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "operations-demo": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/features/operations/operations-demo.routes.ts",
+                  "with": "src/app/features/operations/operations-demo.routes.enabled.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -62,6 +70,9 @@
             },
             "development": {
               "buildTarget": "luxurydelivery-frontend:build:development"
+            },
+            "operations-demo": {
+              "buildTarget": "luxurydelivery-frontend:build:development,operations-demo"
             }
           },
           "defaultConfiguration": "development"

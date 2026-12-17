@@ -1,0 +1,130 @@
+<main class="min-h-dvh bg-admin-canvas px-4 py-6 sm:px-8 sm:py-10">
+  <div class="mx-auto max-w-4xl space-y-6">
+    <header class="rounded-2xl border border-admin-gold/20 bg-admin-panel p-6 sm:p-8">
+      <p class="admin-eyebrow">Operaciones · Demo local</p>
+      <h1 #heading tabindex="-1" class="mt-2 font-display text-4xl text-admin-ivory">
+        {{ view === 'KITCHEN' ? 'Cocina' : 'Despacho' }}
+      </h1>
+      <p class="mt-3 max-w-prose text-slate-300">
+        Datos ficticios, sin sesión ni conexión al servidor. Al refrescar el navegador se reinicia la demo.
+      </p>
+      <nav aria-label="Tableros de la demo" class="mt-5 flex flex-wrap gap-2">
+        <a
+          routerLink="/demo/operations/kitchen"
+          routerLinkActive="bg-admin-gold"
+          ariaCurrentWhenActive="page"
+          class="admin-focus inline-flex min-h-11 items-center rounded-lg border border-admin-gold/40 px-4 font-medium aria-[current=page]:text-slate-950"
+        >Cocina</a>
+        <a
+          routerLink="/demo/operations/dispatch"
+          routerLinkActive="bg-admin-gold"
+          ariaCurrentWhenActive="page"
+          class="admin-focus inline-flex min-h-11 items-center rounded-lg border border-admin-gold/40 px-4 font-medium aria-[current=page]:text-slate-950"
+        >Despacho</a>
+      </nav>
+    </header>
+
+    <section>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <h2 class="font-display text-2xl text-admin-ivory">Cola de {{ view === 'KITCHEN' ? 'cocina' : 'despacho' }}</h2>
+        <div class="flex flex-wrap gap-2">
+          <button
+            #reloadButton
+            type="button"
+            class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 text-sm font-medium hover:bg-white/10"
+            (click)="reload()"
+          >Recargar cola</button>
+          <button
+            type="button"
+            class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 text-sm font-medium hover:bg-white/10 disabled:opacity-50"
+            [disabled]="!board().order || needsReload()"
+            (click)="simulateConflict()"
+          >Simular cambio concurrente</button>
+        </div>
+      </div>
+      <p role="status" class="text-admin-ivory not-empty:mt-4 not-empty:rounded-lg not-empty:bg-admin-panel not-empty:p-3">{{ message() }}</p>
+
+      @let current = board();
+      @if (current.order; as order) {
+        @if (order.view === 'KITCHEN' && order.state !== 'PENDING') {
+          <p class="mt-4 text-slate-300">No hay pedidos pendientes de aceptar.</p>
+        }
+        <article class="mt-4 space-y-4 rounded-2xl border border-white/10 bg-admin-panel p-5 sm:p-6">
+          <header class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 #orderHeading tabindex="-1" class="font-display text-2xl text-admin-ivory">Pedido #{{ order.orderId }}</h3>
+              <p class="mt-1 text-sm tabular-nums text-slate-300">Sede #{{ order.restaurantId }} · Versión {{ order.version }}</p>
+            </div>
+            <p class="rounded-full bg-admin-rail px-3 py-1 text-sm font-medium text-admin-gold">{{ phases[order.state] }}</p>
+          </header>
+
+          @if (order.view === 'KITCHEN') {
+            <ul class="list-disc space-y-1 pl-5 text-slate-200">
+              @for (line of order.lines; track line.productId) {
+                <li>{{ line.quantity }} × {{ line.name }}</li>
+              }
+            </ul>
+            @if (order.state === 'PENDING') {
+              <p class="text-sm text-slate-300">
+                Límite de aceptación de muestra:
+                <time [attr.datetime]="order.acceptBy">{{ order.acceptBy | date:'HH:mm':'UTC' }} UTC</time>
+              </p>
+            }
+            @if (order.availableActions.includes('ACCEPT')) {
+              <button
+                type="button"
+                class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+                [disabled]="needsReload()"
+                (click)="act(order, 'ACCEPT', orderHeading)"
+              >Aceptar pedido</button>
+            }
+            @if (order.availableActions.includes('MARK_READY')) {
+              <button
+                type="button"
+                class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+                [disabled]="needsReload()"
+                (click)="act(order, 'MARK_READY', orderHeading)"
+              >Marcar como listo</button>
+            }
+          } @else {
+            <p class="text-slate-200">
+              {{ order.dispatchStatus === 'OFFERED' ? 'Ofertas pendientes de respuesta' : 'Sin asignar' }}
+            </p>
+            @if (order.availableActions.includes('CREATE_OFFER')) {
+              <div class="flex flex-wrap gap-2">
+                @for (riderId of current.availableRiders; track riderId) {
+                  <button
+                    type="button"
+                    class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+                    [disabled]="needsReload()"
+                    (click)="offer(order, riderId, orderHeading)"
+                  >Ofrecer a repartidor #{{ riderId }}</button>
+                } @empty {
+                  <p class="text-slate-300">No hay más repartidores disponibles para este pedido.</p>
+                }
+              </div>
+            }
+
+            <h4 class="font-semibold text-admin-ivory">Ofertas simuladas</h4>
+            @if (current.offers.length) {
+              <ul class="list-disc space-y-1 pl-5 text-sm text-slate-300">
+                @for (offer of current.offers; track offer.offerId) {
+                  <li>
+                    Repartidor #{{ offer.riderId }} · Pendiente · Vencimiento de muestra:
+                    <time [attr.datetime]="offer.expiresAt">{{ offer.expiresAt | date:'HH:mm':'UTC' }} UTC</time>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="text-sm text-slate-300">Aún no has creado ofertas para este pedido.</p>
+            }
+          }
+        </article>
+      } @else {
+        <p class="mt-4 rounded-xl border border-dashed border-white/20 p-5 text-slate-300">
+          No hay pedidos para despachar. Acepta el pedido en Cocina para que aparezca aquí.
+        </p>
+      }
+    </section>
+  </div>
+</main>

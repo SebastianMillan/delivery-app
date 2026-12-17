@@ -5,9 +5,11 @@ import { AdminDashboardPage } from './features/admin/pages/admin-dashboard-page/
 import { AdminEntityPage } from './features/admin/pages/admin-entity-page/admin-entity-page';
 import { adminGuard, adminLayoutMatch, authGuard, guestGuard } from './core/guards/auth-guard';
 import { ProfilePage } from './features/auth/profile/profile';
+import { operationsDemoRoutes } from './features/operations/operations-demo.routes';
 
 export const routes: Routes = [
   { path: 'login', component: Login, canActivate: [guestGuard], title: 'Acceso | Luxury Delivery' },
+  ...operationsDemoRoutes,
   {
     path: '',
     component: AdminShell,

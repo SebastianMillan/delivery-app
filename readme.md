@@ -80,6 +80,13 @@ npm start
 
 Abre [localhost:4200/login](http://localhost:4200/login) e inicia sesión como `demo.admin`.
 
+Para probar **Cocina y Despacho con datos ficticios**, ejecuta `npm start -- --configuration operations-demo`
+en el panel en lugar de `npm start` y abre [Cocina demo](http://localhost:4200/demo/operations/kitchen).
+Acepta el pedido, márcalo listo y pasa a Despacho para ofrecerlo. Para comprobar un conflicto,
+pulsa **Simular cambio concurrente**, intenta una acción y usa **Recargar cola** para volver a leer
+la versión del pedido. Esta variante no necesita API ni sesión; los datos se reinician al refrescar
+la página. Las horas son de muestra y las ofertas no llegan a ningún repartidor.
+
 **3. Arranca la app cliente** en una tercera terminal, desde la raíz:
 
 ```bash
@@ -280,7 +287,7 @@ El [workflow de CI](.github/workflows/ci.yml) ejecuta estas verificaciones en ca
 | Módulo | Comandos desde el módulo | Qué comprueba |
 | --- | --- | --- |
 | API | `./mvnw test` o `./mvnw clean verify` | JUnit 5 y MockMvc: sesiones y permisos, catálogo, horario de reparto y ciclo de pedidos, incluidos reintentos y cambios de versión. |
-| Panel | `npm ci`, `npm run build` | Compilación Angular. La verificación en navegador se ejecuta desde `qa/`. |
+| Panel | `npm ci`, `npm run build`, `npm test -- --watch=false --browsers=ChromeHeadless` | Compilación y pruebas de la demo de operaciones. El recorrido en navegador se prueba desde `qa/`. |
 | App cliente | `npm ci`, `npm run build`, `npm test -- --watch=false`, `npm run test:native` | Compilación, compra, sesión y configuración del empaquetado. |
 | App de reparto | `npm ci`, `npm run build`, `npm test` | Compilación y control de acceso y sesión de la demo. |
 
