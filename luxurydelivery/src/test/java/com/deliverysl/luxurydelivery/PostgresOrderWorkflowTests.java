@@ -1,5 +1,8 @@
 package com.deliverysl.luxurydelivery;
 
+import com.deliverysl.luxurydelivery.user.model.AccessPermission;
+import com.deliverysl.luxurydelivery.user.model.AccessRole;
+import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -12,6 +15,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.SqlParameterValue;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsert;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,6 +36,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @EnabledIfSystemProperty(named = "postgres.tests", matches = "true")
 @ActiveProfiles(value = {"postgres", "demo"}, inheritProfiles = false)
@@ -45,7 +50,8 @@ class PostgresOrderWorkflowTests extends OrderWorkflowTests {
     private static final UUID CART_REVISION = UUID.fromString("9011c18b-1e0a-5d1a-8be3-8aed9e4b7f54");
     private static final List<String> FIXTURE_TABLES = List.of(
             "type", "restaurant", "category", "allergen", "product", "food", "drink", "product_allergen",
-            "usuario", "user_roles", "admin", "client", "employee", "rider", "customer_cart",
+            "usuario", "user_roles", "admin", "client", "employee", "rider",
+            "global_role_grant", "restaurant_membership", "customer_cart",
             "customer_cart_item", "orders", "orderline", "orderline_allergen_snapshot", "order_event");
     private static final List<String> IDENTITY_TABLES = List.of(
             "type", "restaurant", "category", "allergen", "product", "usuario", "orders", "orderline", "order_event");
@@ -60,6 +66,9 @@ class PostgresOrderWorkflowTests extends OrderWorkflowTests {
 
     @Autowired
     private Environment environment;
+
+    @Autowired
+    private AccessScopeService access;
 
     @DynamicPropertySource
     static void postgresDatasource(DynamicPropertyRegistry registry) {
@@ -95,14 +104,16 @@ class PostgresOrderWorkflowTests extends OrderWorkflowTests {
                 """, Integer.class)).isEqualTo(4326);
         assertThat(jdbc.queryForList("""
                 SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL
-                """, String.class)).contains("1");
+                """, String.class)).contains("1", "10");
         assertThat(jdbc.queryForList("SELECT id FROM type", Long.class)).containsExactly(DefaultsIds.DEFAULT_TYPE_ID);
         assertThat(jdbc.queryForList("SELECT id FROM restaurant", Long.class)).containsExactly(DEFAULT_ID);
         for (String table : FIXTURE_TABLES.subList(2, FIXTURE_TABLES.size())) {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class))
                     .as("Fresh PostgreSQL table %s", table).isZero();
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_token", Long.class)).isZero();
+        for (String table : List.of("refresh_token", "access_invitation", "access_audit")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class)).isZero();
+        }
 
         try (var legacy = new SpringApplicationBuilder(LuxurydeliveryApplication.class)
                 .profiles("demo")
@@ -138,6 +149,12 @@ class PostgresOrderWorkflowTests extends OrderWorkflowTests {
             JdbcTemplate restored = restarted.getBean(JdbcTemplate.class);
             assertThat(restored.queryForMap("SELECT username, name FROM usuario WHERE id = 101"))
                     .containsEntry("username", "demo.catalogo").containsEntry("name", "Elena");
+            assertThat(restored.queryForList("""
+                    SELECT role FROM global_role_grant WHERE user_id = 102
+                    """, String.class)).containsExactly("PLATFORM_ADMIN");
+            assertThat(restored.queryForMap("""
+                    SELECT restaurant_id, role FROM restaurant_membership WHERE user_id = 103
+                    """)).containsEntry("restaurant_id", 101L).containsEntry("role", "KITCHEN");
             assertThat(restored.queryForMap("""
                     SELECT revision, product_id, quantity FROM customer_cart
                     JOIN customer_cart_item USING (client_id) WHERE client_id = 6
@@ -154,6 +171,24 @@ class PostgresOrderWorkflowTests extends OrderWorkflowTests {
             assertThat(restarted.getEnvironment().getProperty("app.orders.simulated-payment", Boolean.class, false))
                     .isFalse();
         }
+    }
+
+    @Test
+    void acceptsAnInvitationAndRevokesTheGrantInSeparateTransactions() {
+        long platformAdmin = 102L;
+        long recipient = 107L;
+        long restaurant = 102L;
+        var invitation = access.issueInvitation(platformAdmin, recipient, restaurant, AccessRole.SUPPORT);
+        access.acceptInvitation(recipient, invitation.id(), invitation.token());
+        assertThat(access.resolve(recipient).permitsAt(restaurant, AccessPermission.REFUNDS_REQUEST)).isTrue();
+
+        access.revokeMembership(platformAdmin, recipient, restaurant, AccessRole.SUPPORT);
+        assertThat(access.resolve(recipient).permitsAt(restaurant, AccessPermission.REFUNDS_REQUEST)).isFalse();
+        assertThatThrownBy(() -> access.acceptInvitation(recipient, invitation.id(), invitation.token()))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThat(jdbc.queryForList("SELECT action FROM access_audit WHERE invitation_id = ?",
+                String.class, invitation.id()))
+                .containsExactlyInAnyOrder("INVITED", "GRANTED", "INVITATION_ACCEPTED");
     }
 
     private void copyFixtureTable(JdbcTemplate source, String table) {

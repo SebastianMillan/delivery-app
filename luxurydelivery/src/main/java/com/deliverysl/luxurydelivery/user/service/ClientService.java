@@ -1,7 +1,5 @@
 package com.deliverysl.luxurydelivery.user.service;
 
-import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
-import com.deliverysl.luxurydelivery.security.jwt.refresh.RefreshTokenRequest;
 import com.deliverysl.luxurydelivery.security.jwt.refresh.RefreshTokenService;
 import com.deliverysl.luxurydelivery.user.dto.CreateClientDTO;
 import com.deliverysl.luxurydelivery.user.dto.JwtUserResponse;
@@ -15,13 +13,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+
 @Service
 @RequiredArgsConstructor
 public class ClientService extends BaseServiceImpl<Client,Long> {
 
     private final ClientMapper clientMapper;
     private final PasswordEncoder passwordEncoder;
-    private final JwtProvider jwtProvider;
     private final RefreshTokenService refreshTokenService;
 
     @Transactional
@@ -35,11 +34,9 @@ public class ClientService extends BaseServiceImpl<Client,Long> {
         return save(client);
     }
 
+    @Transactional
     public JwtUserResponse register(CreateClientDTO createClientDTO){
-        Client createdClient = create(createClientDTO);
-        String token = jwtProvider.generateToken(createdClient);
-        refreshTokenService.deleteByUser(createdClient);
-        return refreshTokenService.createRefreshAndResponse(createdClient);
+        return refreshTokenService.replaceWithJwt(create(createClientDTO));
     }
 
     @Transactional
@@ -54,7 +51,10 @@ public class ClientService extends BaseServiceImpl<Client,Long> {
             client.setName(createClientDTO.name());
             client.setSurnames(createClientDTO.surname());
             client.setEmail(createClientDTO.email());
-            client.setPassword(createClientDTO.confirmPassword());
+            client.setPassword(passwordEncoder.encode(createClientDTO.password()));
+            client.setCredentialsNonExpired(true);
+            client.setLastPasswordChangeAt(LocalDateTime.now());
+            refreshTokenService.deleteByUser(client);
             client.setAvatar(createClientDTO.avatar());
             client.setAddress(createClientDTO.address());
             return save(client);

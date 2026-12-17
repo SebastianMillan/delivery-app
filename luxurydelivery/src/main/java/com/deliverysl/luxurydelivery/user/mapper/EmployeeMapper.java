@@ -4,9 +4,11 @@ import com.deliverysl.luxurydelivery.restaurant.model.Restaurant;
 import com.deliverysl.luxurydelivery.user.dto.CreateEmployeeDTO;
 import com.deliverysl.luxurydelivery.user.dto.EmployeeDTO;
 import com.deliverysl.luxurydelivery.user.model.Employee;
+import com.deliverysl.luxurydelivery.user.model.UserRole;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 
 @Component
 public class EmployeeMapper {
@@ -36,25 +38,13 @@ public class EmployeeMapper {
                 .build();
     }
 
-    public CreateEmployeeDTO toCreateDto(Employee employee){
-        return new CreateEmployeeDTO(
-                employee.getName(),
-                employee.getSurnames(),
-                employee.getEmail(),
-                employee.getPassword(),
-                employee.getPassword(),
-                employee.getAvatar(),
-                employee.getRestaurant().getId(),
-                employee.isBoss()
-        );
-    }
-
     public Employee toEntity(CreateEmployeeDTO createEmployeeDTO,Restaurant restaurant){
         return Employee.builder()
+                .username(createEmployeeDTO.email())
+                .roles(EnumSet.of(UserRole.EMPLOYEE))
                 .name(createEmployeeDTO.name())
                 .surnames(createEmployeeDTO.surname())
                 .email(createEmployeeDTO.email())
-                .password(createEmployeeDTO.confirmPassword())
                 .avatar(createEmployeeDTO.avatar())
                 .restaurant(restaurant)
                 .isBoss(createEmployeeDTO.isBoss())

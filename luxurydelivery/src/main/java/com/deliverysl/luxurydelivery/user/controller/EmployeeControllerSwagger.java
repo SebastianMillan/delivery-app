@@ -2,6 +2,7 @@ package com.deliverysl.luxurydelivery.user.controller;
 
 import com.deliverysl.luxurydelivery.user.dto.CreateEmployeeDTO;
 import com.deliverysl.luxurydelivery.user.dto.EmployeeDTO;
+import com.deliverysl.luxurydelivery.user.model.User;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -39,7 +40,8 @@ public interface EmployeeControllerSwagger {
             content = @Content(mediaType = "application/json",
                     schema = @Schema(implementation = CreateEmployeeDTO.class))
     )
-            @Valid CreateEmployeeDTO createEmployeeDTO
+            @Valid CreateEmployeeDTO createEmployeeDTO,
+            @Parameter(hidden = true) User actor
     );
 
     @Operation(
@@ -64,6 +66,7 @@ public interface EmployeeControllerSwagger {
             )
             @Valid CreateEmployeeDTO createEmployeeDTO,
             @Parameter(description = "Identificador del empleado", example = "1")
-            Long id
+            Long id,
+            @Parameter(hidden = true) User actor
     );
 }

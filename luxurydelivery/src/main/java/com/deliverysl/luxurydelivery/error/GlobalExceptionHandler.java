@@ -11,15 +11,18 @@ import com.deliverysl.luxurydelivery.restaurant.exception.RestaurantNotFoundExce
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtTokenException;
 import com.deliverysl.luxurydelivery.type.exception.ProtectedTypeException;
 import com.deliverysl.luxurydelivery.type.exception.TypeNotFoundException;
+import com.deliverysl.luxurydelivery.user.controller.MeController;
 import com.deliverysl.luxurydelivery.user.exception.PasswordNotMatchException;
 import com.deliverysl.luxurydelivery.user.exception.UserNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
@@ -31,6 +34,7 @@ import java.net.URI;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -43,8 +47,25 @@ public class GlobalExceptionHandler {
     private String errorBaseUrl;
 
     @ExceptionHandler(JwtTokenException.class)
-    public ProblemDetail handleInvalidSession() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "La sesión no está disponible.");
+    public ResponseEntity<ProblemDetail> handleInvalidSession(HttpServletRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+                "La sesión no está disponible.");
+        if (request.getRequestURI().equals(request.getContextPath() + MeController.PATH)) {
+            problem.setType(URI.create("urn:luxury:problem:auth:session-required"));
+            problem.setTitle("Sesión requerida");
+            problem.setProperty("code", "auth.session-required");
+            problem.setProperty("traceId", UUID.randomUUID().toString().replace("-", ""));
+            return ResponseEntity.of(problem).cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.of(problem).build();
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(HttpServletRequest req) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN,
+                "Tu cuenta no tiene permiso para esta operación.");
+        enrich(problem, req, "access.forbidden");
+        return problem;
     }
 
     @ExceptionHandler({Exception.class, RuntimeException.class})

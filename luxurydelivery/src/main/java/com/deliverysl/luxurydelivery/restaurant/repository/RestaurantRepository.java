@@ -8,6 +8,8 @@ import java.util.List;
 
 public interface RestaurantRepository extends BaseRepository<Restaurant,Long> {
 
+    boolean existsByIdAndActiveTrue(Long id);
+
     List<Restaurant> findByType_id(Long typeId);
 
     @EntityGraph(attributePaths = "type")

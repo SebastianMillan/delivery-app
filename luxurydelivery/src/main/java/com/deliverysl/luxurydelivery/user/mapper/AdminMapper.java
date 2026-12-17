@@ -32,24 +32,11 @@ public class AdminMapper {
                 .build();
     }
 
-    public CreateAdminDTO toCreateDto(Admin admin){
-        return new CreateAdminDTO(
-                admin.getName(),
-                admin.getSurnames(),
-                admin.getEmail(),
-                admin.getPassword(),
-                admin.getPassword(),
-                admin.getAvatar(),
-                admin.getPin()
-        );
-    }
-
     public Admin toEntity(CreateAdminDTO createAdminDTO){
         return Admin.builder()
                 .name(createAdminDTO.name())
                 .surnames(createAdminDTO.surname())
                 .email(createAdminDTO.email())
-                .password(createAdminDTO.password())
                 .avatar(createAdminDTO.avatar())
                 .pin(createAdminDTO.pin())
                 .build();

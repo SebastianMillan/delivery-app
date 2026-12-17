@@ -3,8 +3,11 @@ package com.deliverysl.luxurydelivery.user.mapper;
 import com.deliverysl.luxurydelivery.user.dto.CreateRiderDTO;
 import com.deliverysl.luxurydelivery.user.dto.RiderDTO;
 import com.deliverysl.luxurydelivery.user.model.Rider;
+import com.deliverysl.luxurydelivery.user.model.UserRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.EnumSet;
 
 @Component
 @RequiredArgsConstructor
@@ -33,25 +36,13 @@ public class RiderMapper {
                 .build();
     }
 
-    public CreateRiderDTO toCreateDto(Rider rider){
-        return new CreateRiderDTO(
-                rider.getName(),
-                rider.getSurnames(),
-                rider.getEmail(),
-                rider.getPassword(),
-                rider.getPassword(),
-                rider.getAvatar(),
-                rider.getDni(),
-                rider.getLocation()
-        );
-    }
-
     public Rider toEntity(CreateRiderDTO createRiderDTO){
         return Rider.builder()
+                .username(createRiderDTO.email())
+                .roles(EnumSet.noneOf(UserRole.class))
                 .name(createRiderDTO.name())
                 .surnames(createRiderDTO.surname())
                 .email(createRiderDTO.email())
-                .password(createRiderDTO.confirmPassword())
                 .avatar(createRiderDTO.avatar())
                 .dni(createRiderDTO.dni())
                 .location(createRiderDTO.location())

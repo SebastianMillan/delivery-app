@@ -31,6 +31,9 @@ INSERT INTO user_roles (roles, user_id) VALUES (1, 6)
 INSERT INTO user_roles (roles, user_id) VALUES (3, 7)
 INSERT INTO user_roles (roles, user_id) VALUES (3, 8)
 
+INSERT INTO global_role_grant (id, user_id, role) VALUES (RANDOM_UUID(), 1, 'PLATFORM_ADMIN'), (RANDOM_UUID(), 2, 'PLATFORM_ADMIN'), (RANDOM_UUID(), 7, 'RIDER'), (RANDOM_UUID(), 8, 'RIDER');
+INSERT INTO restaurant_membership (id, user_id, restaurant_id, role) VALUES (RANDOM_UUID(), 3, 1, 'KITCHEN'), (RANDOM_UUID(), 4, 1, 'KITCHEN');
+
 INSERT INTO category(id,restaurant_id,name,description,active,no_category) VALUES (1,1,'Bebida','Refrescante',true,false);
 INSERT INTO category(id,restaurant_id,name,description,active,no_category) VALUES (2,1,'Entrantes','Entremeses',true,false);
 INSERT INTO category(id,restaurant_id,name,description,active,no_category) VALUES (3,1,'Carnes','Ibérica española',true,false);

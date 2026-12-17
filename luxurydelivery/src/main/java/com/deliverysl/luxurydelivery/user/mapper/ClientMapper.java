@@ -3,8 +3,11 @@ package com.deliverysl.luxurydelivery.user.mapper;
 import com.deliverysl.luxurydelivery.user.dto.ClientDTO;
 import com.deliverysl.luxurydelivery.user.dto.CreateClientDTO;
 import com.deliverysl.luxurydelivery.user.model.Client;
+import com.deliverysl.luxurydelivery.user.model.UserRole;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.EnumSet;
 
 @Component
 @RequiredArgsConstructor
@@ -31,24 +34,13 @@ public class ClientMapper {
                 .build();
     }
 
-    public CreateClientDTO toCreateDto(Client client){
-        return new CreateClientDTO(
-                client.getName(),
-                client.getSurnames(),
-                client.getEmail(),
-                client.getPassword(),
-                client.getPassword(),
-                client.getAvatar(),
-                client.getAddress()
-        );
-    }
-
     public Client toEntity(CreateClientDTO createClientDTO){
         return Client.builder()
+                .username(createClientDTO.email())
+                .roles(EnumSet.of(UserRole.CLIENT))
                 .name(createClientDTO.name())
                 .surnames(createClientDTO.surname())
                 .email(createClientDTO.email())
-                .password(createClientDTO.confirmPassword())
                 .avatar(createClientDTO.avatar())
                 .address(createClientDTO.address())
                 .build();

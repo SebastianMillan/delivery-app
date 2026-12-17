@@ -11,12 +11,14 @@ import com.deliverysl.luxurydelivery.order.model.OrderEvent;
 import com.deliverysl.luxurydelivery.order.model.PaymentStatus;
 import com.deliverysl.luxurydelivery.order.model.StateOrder;
 import com.deliverysl.luxurydelivery.order.repository.OrderRepository;
+import com.deliverysl.luxurydelivery.user.model.AccessPermission;
 import com.deliverysl.luxurydelivery.user.model.Client;
 import com.deliverysl.luxurydelivery.user.model.Employee;
 import com.deliverysl.luxurydelivery.user.model.Rider;
 import com.deliverysl.luxurydelivery.user.model.User;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.RiderRepository;
+import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -43,6 +45,7 @@ public class OrderService {
     private final OrderRepository orders;
     private final RiderRepository riders;
     private final OrderMapper mapper;
+    private final AccessScopeService access;
 
     @Transactional(readOnly = true)
     public OrderDTO get(User actor, Long orderId) {
@@ -252,7 +255,8 @@ public class OrderService {
 
     private boolean canDeliver(Rider rider) {
         return rider.isEnabled() && rider.isAccountNonLocked() && rider.isAccountNonExpired()
-                && rider.isCredentialsNonExpired() && rider.getRoles() != null && rider.getRoles().contains(UserRole.RIDER);
+                && rider.isCredentialsNonExpired() && rider.getRoles() != null && rider.getRoles().contains(UserRole.RIDER)
+                && access.permitsGlobally(rider.getId(), AccessPermission.RIDER_OPERATE);
     }
 
     private Scope scopeOf(User user) {
@@ -265,10 +269,11 @@ public class OrderService {
                 return new Scope(user, UserRole.CLIENT, null);
             }
             if (roles.contains(UserRole.EMPLOYEE) && user instanceof Employee employee
-                    && employee.getRestaurant() != null) {
+                    && employee.getRestaurant() != null
+                    && access.resolve(user.getId()).permitsAt(employee.getRestaurant().getId(), AccessPermission.ORDERS_KITCHEN)) {
                 return new Scope(user, UserRole.EMPLOYEE, employee.getRestaurant().getId());
             }
-            if (roles.contains(UserRole.RIDER) && user instanceof Rider) {
+            if (user instanceof Rider rider && canDeliver(rider)) {
                 return new Scope(user, UserRole.RIDER, null);
             }
         }

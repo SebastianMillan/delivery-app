@@ -1,6 +1,7 @@
 package com.deliverysl.luxurydelivery.user.model;
 
 import com.deliverysl.luxurydelivery.utils.ActivableEntity;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import jakarta.persistence.*;
@@ -8,6 +9,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 import org.hibernate.annotations.NaturalId;
 import org.springframework.data.annotation.CreatedDate;
@@ -59,6 +61,8 @@ public abstract class User extends ActivableEntity implements UserDetails {
     private String surnames;
     private String phone;
     private String email;
+    @JsonIgnore
+    @ToString.Exclude
     private String password;
     private String avatar;
 

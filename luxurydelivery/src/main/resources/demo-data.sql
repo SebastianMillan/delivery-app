@@ -59,6 +59,11 @@ UPDATE restaurant SET delivery_accepting_orders = TRUE, delivery_postal_code = '
 INSERT INTO employee (id, dni, is_boss, restaurant_id) VALUES
   (103, 'DEMO103', FALSE, 101), (104, 'DEMO104', FALSE, 102);
 
+INSERT INTO global_role_grant (id, user_id, role) VALUES
+  (RANDOM_UUID(), 102, 'PLATFORM_ADMIN'), (RANDOM_UUID(), 105, 'RIDER'), (RANDOM_UUID(), 106, 'RIDER');
+INSERT INTO restaurant_membership (id, user_id, restaurant_id, role) VALUES
+  (RANDOM_UUID(), 103, 101, 'KITCHEN'), (RANDOM_UUID(), 104, 102, 'KITCHEN');
+
 INSERT INTO category (id, restaurant_id, name, description, active, no_category) VALUES
   (101, 101, 'Menú de temporada', 'Platos principales de la carta de autor', TRUE, FALSE),
   (102, 102, 'Lonja atlántica', 'Pescados y mariscos seleccionados', TRUE, FALSE),
