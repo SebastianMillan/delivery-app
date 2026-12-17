@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [luxurydelivery-frontend, luxurydelivery-customer-app, contracts]
+        module: [luxurydelivery-frontend, luxurydelivery-customer-app, luxurydelivery-rider-app, contracts]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -56,7 +56,12 @@ jobs:
         run: npm run build
       - name: Ejecutar pruebas de la app cliente
         if: matrix.module == 'luxurydelivery-customer-app'
-        run: npm test -- --watch=false
+        run: |
+          npm test -- --watch=false
+          npm run test:native
+      - name: Ejecutar pruebas de la app de reparto
+        if: matrix.module == 'luxurydelivery-rider-app'
+        run: npm test
       - name: Validar contratos y fixtures
         if: matrix.module == 'contracts'
         run: |

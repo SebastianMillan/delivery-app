@@ -22,6 +22,7 @@
 | [**API**](luxurydelivery/) | Sesiones, catálogo, carrito, cotización y ciclo de pedidos por roles. | Java 21 · Spring Boot 4.2.0 · Spring Security · Spring Data JPA · H2 · OpenAPI | [Swagger UI](http://localhost:8080/swagger-ui/index.html) |
 | [**Administración**](luxurydelivery-frontend/) | Vista general del catálogo, gestión de fichas y perfil de cuenta. | Angular 21 · Tailwind CSS 4 · PrimeNG en las dependencias | [Inicio de sesión](http://localhost:4200/login) |
 | [**App de cliente**](luxurydelivery-customer-app/) | Exploración por zona, cartas, carrito, compra simulada y consulta de pedidos. | Angular 22 · Ionic 9 · Capacitor 9 · Tailwind CSS 4 | [Explorar](http://localhost:4300) |
+| [**App de reparto**](luxurydelivery-rider-app/) | Acceso y disponibilidad con invitaciones ficticias en modo demo. | Angular 22 · Ionic 9 · Capacitor 9 | [Reparto](http://localhost:4400) |
 
 Las fotografías del catálogo de demostración son ilustrativas y proceden de [Unsplash](https://unsplash.com/license).
 
@@ -224,22 +225,7 @@ El JAR puede ejecutarse con `java -jar target/luxurydelivery-0.0.1-SNAPSHOT.jar`
 <details>
 <summary>Preparar Android o iOS con Capacitor</summary>
 
-Desde `luxurydelivery-customer-app/`, con las dependencias instaladas, sustituye `api.example.com` por el origen HTTPS de la API accesible desde el dispositivo:
-
-```bash
-npm run build -- --define 'CUSTOMER_API_BASE_URL="https://api.example.com"'
-
-# Primera vez: genera el proyecto de la plataforma que vayas a usar.
-npx cap add android
-# o: npx cap add ios
-
-# Sincroniza los artefactos web tras cada compilación.
-npx cap sync
-npx cap open android
-# o: npx cap open ios
-```
-
-Android se abre con Android Studio; iOS requiere Xcode en macOS. El directorio web que empaqueta Capacitor está definido en [`capacitor.config.ts`](luxurydelivery-customer-app/capacitor.config.ts). El arranque local del perfil `demo` escucha solo en loopback; el empaquetado necesita una API alcanzable por HTTPS.
+Sigue la guía del [cliente](luxurydelivery-customer-app/README.md#preparar-android-o-ios) para generar el proyecto con el origen HTTPS de la API, o la guía de [reparto](luxurydelivery-rider-app/README.md#preparar-android-e-ios) para preparar su proyecto con un ID de aplicación distinto. Android se abre con Android Studio; iOS requiere Xcode en macOS.
 
 </details>
 
@@ -294,8 +280,9 @@ El [workflow de CI](.github/workflows/ci.yml) ejecuta estas verificaciones en ca
 | Módulo | Comandos desde el módulo | Qué comprueba |
 | --- | --- | --- |
 | API | `./mvnw test` o `./mvnw clean verify` | JUnit 5 y MockMvc: sesiones y permisos, catálogo, horario de reparto y ciclo de pedidos, incluidos reintentos y cambios de versión. |
-| Panel | `npm ci`, `npm run build` | Compilación Angular. Karma/Jasmine está configurado; el panel aún no tiene pruebas. |
-| App cliente | `npm ci`, `npm run build`, `npm test -- --watch=false` | Compilación y 6 pruebas Angular/Vitest: catálogo, filtros, carta, carrito, estados de pedidos y reintento de compra al renovar la sesión. |
+| Panel | `npm ci`, `npm run build` | Compilación Angular. La verificación en navegador se ejecuta desde `qa/`. |
+| App cliente | `npm ci`, `npm run build`, `npm test -- --watch=false`, `npm run test:native` | Compilación, compra, sesión y configuración del empaquetado. |
+| App de reparto | `npm ci`, `npm run build`, `npm test` | Compilación y control de acceso y sesión de la demo. |
 
 `npm run build` usa la configuración de producción y muestra los presupuestos en la salida de Angular. Medición local de la base (`17 de diciembre de 2026`):
 
