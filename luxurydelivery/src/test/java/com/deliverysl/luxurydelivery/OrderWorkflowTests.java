@@ -1,13 +1,11 @@
 package com.deliverysl.luxurydelivery;
 
+import com.deliverysl.luxurydelivery.order.repository.OrderRepository;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -15,6 +13,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.util.List;
@@ -48,7 +49,10 @@ class OrderWorkflowTests {
     private MockMvc mvc;
 
     @Autowired
-    private ObjectMapper json;
+    private JsonMapper json;
+
+    @Autowired
+    private OrderRepository orders;
 
     @Test
     void quotesAvailableDishesAndDeliveryForTheSignedInCustomer() throws Exception {
@@ -106,6 +110,28 @@ class OrderWorkflowTests {
         mvc.perform(get("/orders/" + order.get("id").asLong()).header(HttpHeaders.AUTHORIZATION, customer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.history.length()").value(1));
+    }
+
+    @Test
+    @Transactional
+    void preservesCheckoutFingerprintsFromSpringBoot35() throws Exception {
+        String customer = login("demo.catalogo");
+        var cart = cart(101, 101, "41001");
+        ((ObjectNode) cart.get("deliveryAddress")).put("instructions", "Entrada A/B\nPortería: \"sí\" 🔔");
+        cart.put("preparationNote", "Sin ajo y sin azúcar");
+        // Captured from the same checkout on Spring Boot 3.5.3 (4cc800f).
+        var request = json.createObjectNode()
+                .put("requestId", "c0b36142-33bd-412d-8a56-9cf199d53031")
+                .put("quoteKey", "611c53fd319de2cfe332eaedaa2eb41fe70309d1dc4c3fa2c8298e786f0ddc20");
+        request.set("cart", cart);
+
+        JsonNode order = body(send("/orders", customer, request).andExpect(status().isCreated()));
+        long id = order.get("id").asLong();
+        assertEquals("d8551ff2398d7db03c7b1a465df90207f19a60af54a696576889835a8228e396",
+                orders.findById(id).orElseThrow().getCheckoutFingerprint());
+        send("/orders", customer, request)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id));
     }
 
     @Test

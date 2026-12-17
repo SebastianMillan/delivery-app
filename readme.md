@@ -19,7 +19,7 @@
 
 | Módulo | Qué ofrece | Tecnologías | Entrada local |
 | --- | --- | --- | --- |
-| [**API**](luxurydelivery/) | Sesiones, catálogo, carrito, cotización y ciclo de pedidos por roles. | Java 21 · Spring Boot 3.5.3 · Spring Security · Spring Data JPA · H2 · OpenAPI | [Swagger UI](http://localhost:8080/swagger-ui/index.html) |
+| [**API**](luxurydelivery/) | Sesiones, catálogo, carrito, cotización y ciclo de pedidos por roles. | Java 21 · Spring Boot 4.2.0 · Spring Security · Spring Data JPA · H2 · OpenAPI | [Swagger UI](http://localhost:8080/swagger-ui/index.html) |
 | [**Administración**](luxurydelivery-frontend/) | Vista general del catálogo, gestión de fichas y perfil de cuenta. | Angular 21 · Tailwind CSS 4 · PrimeNG en las dependencias | [Inicio de sesión](http://localhost:4200/login) |
 | [**App de cliente**](luxurydelivery-customer-app/) | Exploración por zona, cartas, carrito, compra simulada y consulta de pedidos. | Angular 22 · Ionic 9 · Capacitor 9 · Tailwind CSS 4 | [Explorar](http://localhost:4300) |
 

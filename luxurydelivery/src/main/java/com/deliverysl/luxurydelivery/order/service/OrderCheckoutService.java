@@ -21,7 +21,6 @@ import com.deliverysl.luxurydelivery.user.model.Client;
 import com.deliverysl.luxurydelivery.user.model.User;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +28,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -54,7 +54,7 @@ public class OrderCheckoutService {
     private final ProductRepository products;
     private final CustomerCartService carts;
     private final EntityManager entityManager;
-    private final ObjectMapper json;
+    private final JsonMapper json;
 
     @Value("${app.orders.simulated-payment:false}")
     private boolean simulatedPayment;
