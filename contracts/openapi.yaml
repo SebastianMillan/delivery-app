@@ -206,16 +206,18 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Quote'}
+        '400': {$ref: '#/components/responses/InvalidCheckoutRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/NotApplicable'}
+        '503': {$ref: '#/components/responses/CheckoutVerificationUnavailable'}
   /api/v1/checkouts:
     post:
       operationId: createCheckout
       summary: Crear o recuperar un intento de checkout del cliente
-      description: Una única sesión cobrable por revisión. Los precios se obtienen de la cotización persistida.
+      description: Un único intento cobrable por revisión. Los precios se obtienen de la cotización persistida. ORD-01 aún no abre sesiones de proveedor.
       parameters:
         - in: header
           name: Idempotency-Key
@@ -237,11 +239,13 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Checkout'}
+        '400': {$ref: '#/components/responses/InvalidCheckoutRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/NotApplicable'}
+        '503': {$ref: '#/components/responses/CheckoutVerificationUnavailable'}
   /api/v1/checkouts/{checkoutId}:
     parameters:
       - in: path
@@ -257,6 +261,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Checkout'}
+        '400': {$ref: '#/components/responses/InvalidCheckoutRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -569,6 +574,12 @@ components:
       content: *problemContent
     TooManyAttempts:
       description: Límite de intentos de entrega agotado.
+      content: *problemContent
+    InvalidCheckoutRequest:
+      description: Cuerpo, identificador o cabecera de idempotencia ausente o inválida.
+      content: *problemContent
+    CheckoutVerificationUnavailable:
+      description: No hay un adaptador de verificación de direcciones y cobertura en este entorno.
       content: *problemContent
   schemas:
     CatalogPublicationStatus:

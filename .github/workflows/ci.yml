@@ -41,7 +41,7 @@ jobs:
           DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/luxury_delivery_test
           DB_USER: delivery
           DB_PASSWORD: local-ci-fixture-only
-        run: ./mvnw -B -ntp -Dpostgres.tests=true -Dcat02.postgres.tests=true -Dgeo01.postgres.tests=true clean verify
+        run: ./mvnw -B -ntp -Dpostgres.tests=true -Dcat02.postgres.tests=true -Dgeo01.postgres.tests=true -Dord01.postgres.tests=true clean verify
 
   node:
     name: ${{ matrix.module }}

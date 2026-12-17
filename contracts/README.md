@@ -59,6 +59,10 @@ El servidor vuelve a comprobar propiedad, sede, estado y permisos al leer o modi
 - **Despacho ↔ pedidos:** DSP decide ofertas, asignación y su versión; ORD decide el estado (`PENDING → IN_KITCHEN → READY → ON_DELIVERY → DELIVERED`, con cierres alternativos). La recogida exige `READY`, asignación vigente y ausencia de incidencia bloqueante; DSP valida asignación y PIN y solicita la transición a ORD. La API confirma el resultado después de persistirlo. La huella y `requestId` se conservan al cruzar el límite.
 - **Eventos:** reintentos conservan `eventId`; la versión operativa `aggregateVersion` puede repetirse en eventos distintos del mismo pedido, mientras `eventSequence` siempre avanza. Un consumidor que exige causalidad detecta huecos antes de aplicar efectos. Los esquemas v1 cierran la forma de cada payload; para un cambio incompatible de un evento hay que pactar una versión y convivencia antes de publicarlo.
 
+### Corte ORD-01
+
+Las rutas de cotización e intentos usan el Bearer legado, el carrito persistido (`/cart`) y cobertura precisa de PostgreSQL/PostGIS. Si falta `VerifiedAddressResolver` de GEO, cotizar o iniciar un intento nuevo devuelve `503`. Una cotización dura cinco minutos. El intento local empieza en `PENDING_PAYMENT` sin `paymentUrl` ni `orderId`, y pasa a `EXPIRED` tras `payBy` (diez minutos como máximo, acotados por el inicio de la ventana). Una vez conectado un proveedor, su estado debe confirmarse antes de liberar la revisión. El corte local no calcula un desglose fiscal separado ni ejecuta cobros, reembolsos o altas de pedido.
+
 ## Usar las fixtures en un doble
 
 [`fixtures/http.json`](fixtures/http.json) contiene intercambios seleccionables por `name`: `coverage-inside → quote → checkout-start → checkout-paid → kitchen-queue → kitchen-accept → dispatch-offer → rider-accept → kitchen-ready → rider-pickup → client-pin → rider-deliver → client-delivered`. También hay reintento de checkout, cargo tardío sin pedido, sede ajena, rider que pierde la oferta, PIN inválido y versión antigua. [`fixtures/events.json`](fixtures/events.json) contiene las claves y mensajes del mismo pedido.

@@ -51,7 +51,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleInvalidSession(HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
                 "La sesión no está disponible.");
-        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/")) {
+        if (isV1(request)) {
             problem.setType(URI.create("urn:luxury:problem:auth:session-required"));
             problem.setTitle("Sesión requerida");
             problem.setProperty("code", "auth.session-required");
@@ -71,7 +71,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({Exception.class, RuntimeException.class})
     public ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest req) {
-        if (ex instanceof TypeMismatchException && isCatalogV1(req)) {
+        if (ex instanceof TypeMismatchException && isV1(req)) {
             ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Revisa los parámetros de la petición.");
             enrich(problem, req, "request.validation-error");
             return ResponseEntity.of(problem).build();
@@ -86,6 +86,8 @@ public class GlobalExceptionHandler {
                     case 422 -> "catalog.invalid-allergens";
                     default -> "catalog.request-failed";
                 });
+            } else if (isV1(req)) {
+                enrich(problem, req, "request.invalid");
             }
             return ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders()).body(problem);
         }
@@ -274,12 +276,16 @@ public class GlobalExceptionHandler {
         problem.setInstance(URI.create(req.getRequestURI()));
         problem.setProperty("timestamp", OffsetDateTime.now());
         problem.setProperty("code", code);
-        if (isCatalogV1(req)) {
+        if (isV1(req)) {
             problem.setProperty("traceId", UUID.randomUUID().toString().replace("-", ""));
         }
     }
 
     private boolean isCatalogV1(HttpServletRequest request) {
         return CatalogManagementController.matchesPath(request.getRequestURI().substring(request.getContextPath().length()));
+    }
+
+    private boolean isV1(HttpServletRequest request) {
+        return request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/");
     }
 }

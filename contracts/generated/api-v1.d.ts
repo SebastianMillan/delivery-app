@@ -198,7 +198,7 @@ export interface paths {
         put?: never;
         /**
          * Crear o recuperar un intento de checkout del cliente
-         * @description Una única sesión cobrable por revisión. Los precios se obtienen de la cotización persistida.
+         * @description Un único intento cobrable por revisión. Los precios se obtienen de la cotización persistida. ORD-01 aún no abre sesiones de proveedor.
          */
         post: operations["createCheckout"];
         delete?: never;
@@ -850,6 +850,24 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Cuerpo, identificador o cabecera de idempotencia ausente o inválida. */
+        InvalidCheckoutRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description No hay un adaptador de verificación de direcciones y cobertura en este entorno. */
+        CheckoutVerificationUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         CatalogRestaurantId: components["schemas"]["ExistingId"];
@@ -1121,11 +1139,13 @@ export interface operations {
                     "application/json": components["schemas"]["Quote"];
                 };
             };
+            400: components["responses"]["InvalidCheckoutRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["NotApplicable"];
+            503: components["responses"]["CheckoutVerificationUnavailable"];
         };
     };
     createCheckout: {
@@ -1161,11 +1181,13 @@ export interface operations {
                     "application/json": components["schemas"]["Checkout"];
                 };
             };
+            400: components["responses"]["InvalidCheckoutRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["NotApplicable"];
+            503: components["responses"]["CheckoutVerificationUnavailable"];
         };
     };
     getCheckout: {
@@ -1188,6 +1210,7 @@ export interface operations {
                     "application/json": components["schemas"]["Checkout"];
                 };
             };
+            400: components["responses"]["InvalidCheckoutRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
