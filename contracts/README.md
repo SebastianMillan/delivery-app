@@ -88,6 +88,10 @@ Las rutas de cotización e intentos usan Bearer, el carrito persistido (`/cart`)
 
 La lista ordena primero los pedidos más recientes (desempate por `orderId`). Sin `state`, cocina muestra `PENDING`, `IN_KITCHEN` y `READY`; despacho muestra `IN_KITCHEN`, `READY` y `ON_DELIVERY`. Con filtro explícito se puede consultar un estado concreto. Un `PENDING` solo aparece si su captura fue verificada o si está autorizado con la simulación habilitada. Cocina recibe las líneas activas del pedido, sin datos de entrega ni de pago. Despacho solo proyecta el estado de asignación que ya existe. `availableActions` queda vacío en este corte de lectura; las fixtures del recorrido completo siguen ilustrando los comandos futuros.
 
+### Disponibilidad y ofertas DSP-01
+
+En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten desde despacho con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lee ofertas vigentes de su cuenta y no recibe datos de entrega. Puede rechazar una oferta propia; aceptar devuelve `503 dispatch.assignment-unavailable` hasta integrar el puerto de ORD-02. Las fixtures de aceptación exitosa siguen describiendo el recorrido objetivo.
+
 ## Usar las fixtures en un doble
 
 [`fixtures/http.json`](fixtures/http.json) contiene intercambios seleccionables por `name`: `coverage-inside → quote → checkout-start → checkout-paid → kitchen-queue → kitchen-accept → dispatch-offer → rider-accept → kitchen-ready → rider-pickup → client-pin → rider-deliver → client-delivered`. También hay reintento de checkout, cargo tardío sin pedido, sede ajena, rider que pierde la oferta, PIN inválido y versión antigua. [`fixtures/events.json`](fixtures/events.json) contiene las claves y mensajes del mismo pedido.

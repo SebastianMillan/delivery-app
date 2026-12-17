@@ -409,7 +409,7 @@ export interface paths {
         put?: never;
         /**
          * Aceptar o rechazar una oferta propia
-         * @description La primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
+         * @description Con el puerto de asignación de ORD disponible, la primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
          */
         post: operations["actOnOffer"];
         delete?: never;
@@ -1051,6 +1051,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description El puerto de asignación no está disponible. La oferta no se ha aceptado. */
+        OrderAssignmentUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
         CatalogRestaurantId: components["schemas"]["ExistingId"];
@@ -1673,6 +1682,7 @@ export interface operations {
                     "application/json": components["schemas"]["OfferPage"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1711,6 +1721,7 @@ export interface operations {
                     "application/json": components["schemas"]["Offer"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1720,7 +1731,10 @@ export interface operations {
     };
     updateRiderAvailability: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Sede del turno. Si se omite, conserva la sede del turno anterior o usa la única sede activa. */
+                restaurantId?: components["schemas"]["ExistingId"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1740,8 +1754,11 @@ export interface operations {
                     "application/json": components["schemas"]["RiderAvailability"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["NotApplicable"];
         };
     };
     listMyOffers: {
@@ -1765,6 +1782,7 @@ export interface operations {
                     "application/json": components["schemas"]["OfferPage"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -1793,11 +1811,13 @@ export interface operations {
                     "application/json": components["schemas"]["Offer"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["NotApplicable"];
+            503: components["responses"]["OrderAssignmentUnavailable"];
         };
     };
     getMyActiveAssignment: {

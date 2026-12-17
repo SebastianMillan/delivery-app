@@ -577,6 +577,14 @@
     "response": {"status": 200, "body": {"available": true}}
   },
   {
+    "name": "rider-available-at-restaurant",
+    "actor": "rider",
+    "operationId": "updateRiderAvailability",
+    "parameters": {"query": {"restaurantId": "101"}},
+    "body": {"available": true},
+    "response": {"status": 200, "body": {"available": true}}
+  },
+  {
     "name": "rider-no-active-assignment",
     "actor": "rider",
     "operationId": "getMyActiveAssignment",
@@ -689,6 +697,17 @@
     "response": {
       "status": 409,
       "body": {"type": "urn:luxury:problem:dispatch:offer-closed", "title": "Oferta cerrada", "status": 409, "code": "dispatch.offer-closed", "traceId": "00000000000000000000000000000001"}
+    }
+  },
+  {
+    "name": "rider-accept-port-unavailable",
+    "actor": "rider",
+    "operationId": "actOnOffer",
+    "parameters": {"path": {"offerId": "00000000-0000-4000-8000-000000000007"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000013", "expectedVersion": 0, "action": "ACCEPT"},
+    "response": {
+      "status": 503,
+      "body": {"type": "urn:luxury:problem:dispatch:assignment-unavailable", "title": "Asignación no disponible", "status": 503, "code": "dispatch.assignment-unavailable", "traceId": "00000000000000000000000000000001"}
     }
   },
   {

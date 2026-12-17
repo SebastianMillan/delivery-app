@@ -510,6 +510,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Offer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -527,6 +528,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/OfferPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -534,6 +536,11 @@ paths:
     put:
       operationId: updateRiderAvailability
       summary: Fijar disponibilidad del rider de la sesión
+      parameters:
+        - in: query
+          name: restaurantId
+          description: Sede del turno. Si se omite, conserva la sede del turno anterior o usa la única sede activa.
+          schema: {$ref: '#/components/schemas/ExistingId'}
       requestBody:
         required: true
         content:
@@ -545,8 +552,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/RiderAvailability'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
   /api/v1/rider/offers:
     get:
       operationId: listMyOffers
@@ -560,6 +570,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/OfferPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
   /api/v1/rider/offers/{offerId}/actions:
@@ -571,7 +582,7 @@ paths:
     post:
       operationId: actOnOffer
       summary: Aceptar o rechazar una oferta propia
-      description: La primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
+      description: Con el puerto de asignación de ORD disponible, la primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
       requestBody:
         required: true
         content:
@@ -583,11 +594,13 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Offer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/NotApplicable'}
+        '503': {$ref: '#/components/responses/OrderAssignmentUnavailable'}
   /api/v1/rider/assignment:
     get:
       operationId: getMyActiveAssignment
@@ -754,6 +767,9 @@ components:
       content: *problemContent
     CatalogVerificationUnavailable:
       description: La consulta por dirección verificada no está disponible en este entorno.
+      content: *problemContent
+    OrderAssignmentUnavailable:
+      description: El puerto de asignación no está disponible. La oferta no se ha aceptado.
       content: *problemContent
   schemas:
     DeliveryPolicyRevision:
