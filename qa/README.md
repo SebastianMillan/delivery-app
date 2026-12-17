@@ -32,6 +32,8 @@ npm test
 ```
 
 Chromium comprueba que el panel exige sesión y puede restaurarla y cerrarla.
+Con `demo.carta`, crea un borrador, lo publica y lo retira de la carta pública
+al marcarlo agotado.
 En un viewport móvil, recorre la carta, el acceso, la cesta, la compra
 simulada y la recuperación del pedido al recargar. Usa un backend demo recién
 arrancado para empezar con la cesta vacía; la prueba confirma un pedido nuevo.

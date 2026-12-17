@@ -15,8 +15,9 @@ INSERT INTO usuario (id, username, name, surnames, email, password, created_at, 
   (104, 'demo.cocina.cadiz', 'Irene', 'Ruiz', 'demo.cocina.cadiz@example.test', '$2a$10$WmypLlYwxXoHAuIA75E.D.BTEpbikvO51JHhfTU9ClVsAWGGJ0Yj.', CURRENT_TIMESTAMP, TRUE),
   (105, 'demo.reparto', 'Álvaro', 'Díaz', 'demo.reparto@example.test', '$2a$10$WmypLlYwxXoHAuIA75E.D.BTEpbikvO51JHhfTU9ClVsAWGGJ0Yj.', CURRENT_TIMESTAMP, TRUE),
   (106, 'demo.reparto.2', 'Lucía', 'Martín', 'demo.reparto.2@example.test', '$2a$10$WmypLlYwxXoHAuIA75E.D.BTEpbikvO51JHhfTU9ClVsAWGGJ0Yj.', CURRENT_TIMESTAMP, TRUE),
-  (107, 'demo.otrocliente', 'Mario', 'Soto', 'demo.otrocliente@example.test', '$2a$10$WmypLlYwxXoHAuIA75E.D.BTEpbikvO51JHhfTU9ClVsAWGGJ0Yj.', CURRENT_TIMESTAMP, TRUE);
-INSERT INTO user_roles (roles, user_id) VALUES (2, 103), (2, 104), (3, 105), (3, 106), (1, 107);
+  (107, 'demo.otrocliente', 'Mario', 'Soto', 'demo.otrocliente@example.test', '$2a$10$WmypLlYwxXoHAuIA75E.D.BTEpbikvO51JHhfTU9ClVsAWGGJ0Yj.', CURRENT_TIMESTAMP, TRUE),
+  (108, 'demo.carta', 'Nora', 'Vidal', 'demo.carta@example.test', '$2a$10$WmypLlYwxXoHAuIA75E.D.BTEpbikvO51JHhfTU9ClVsAWGGJ0Yj.', CURRENT_TIMESTAMP, TRUE);
+INSERT INTO user_roles (roles, user_id) VALUES (2, 103), (2, 104), (3, 105), (3, 106), (1, 107), (2, 108);
 INSERT INTO rider (id, dni, location) VALUES (105, 'DEMO105', 'Sevilla'), (106, 'DEMO106', 'Sevilla');
 INSERT INTO client (id, address) VALUES (107, 'Dirección ficticia de Cádiz');
 
@@ -57,12 +58,13 @@ UPDATE restaurant SET delivery_accepting_orders = TRUE, delivery_postal_code = '
   delivery_closes_at = '00:00', delivery_fee = 3.50, delivery_lead_minutes = 25 WHERE id = 104;
 
 INSERT INTO employee (id, dni, is_boss, restaurant_id) VALUES
-  (103, 'DEMO103', FALSE, 101), (104, 'DEMO104', FALSE, 102);
+  (103, 'DEMO103', FALSE, 101), (104, 'DEMO104', FALSE, 102), (108, 'DEMO108', FALSE, 102);
 
 INSERT INTO global_role_grant (id, user_id, role) VALUES
   (RANDOM_UUID(), 102, 'PLATFORM_ADMIN'), (RANDOM_UUID(), 105, 'RIDER'), (RANDOM_UUID(), 106, 'RIDER');
 INSERT INTO restaurant_membership (id, user_id, restaurant_id, role) VALUES
-  (RANDOM_UUID(), 103, 101, 'KITCHEN'), (RANDOM_UUID(), 104, 102, 'KITCHEN');
+  (RANDOM_UUID(), 103, 101, 'KITCHEN'), (RANDOM_UUID(), 104, 102, 'KITCHEN'),
+  (RANDOM_UUID(), 108, 102, 'RESTAURANT_ADMIN');
 
 INSERT INTO category (id, restaurant_id, name, description, active, no_category) VALUES
   (101, 101, 'Menú de temporada', 'Platos principales de la carta de autor', TRUE, FALSE),

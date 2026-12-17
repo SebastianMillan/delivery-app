@@ -106,6 +106,7 @@ Todas usan la contraseña ficticia `SoloDemo24!`.
 | Cuenta | Rol | Escenario de prueba |
 | --- | --- | --- |
 | `demo.admin` | `ADMIN` | Gestionar el catálogo desde el panel; configurar reparto, asignar repartidores y resolver incidencias desde la API. |
+| `demo.carta` | `RESTAURANT_ADMIN` | Gestionar la [carta de Marea de Sal](http://localhost:4200/carta) (`102`, Cádiz), con borradores, publicación, pausa y agotados. |
 | `demo.catalogo` | `CLIENT` | Explorar, cotizar y crear un pedido de Bruma de Luna (`101`, Sevilla). |
 | `demo.cocina` | `EMPLOYEE` | Aceptar pedidos de Bruma de Luna y marcar la preparación como lista. |
 | `demo.reparto`, `demo.reparto.2` | `RIDER` | Confirmar asignaciones, recoger y entregar pedidos. Sus identificadores son `105` y `106`. |
@@ -304,13 +305,13 @@ Los umbrales viven en [`angular.json` del panel](luxurydelivery-frontend/angular
 
 ### Última medición del backend
 
-Medición de la base anterior a Spring Boot 4.2 el **17 de diciembre de 2026**: **61 pruebas aprobadas**, sin fallos ni omisiones.
+Medición del **17 de diciembre de 2026** en `5a43bf7`, con PostgreSQL/PostGIS y Kafka locales: **138 pruebas aprobadas**, sin fallos ni omisiones.
 
 | Métrica JaCoCo | Cubiertas / totales | Cobertura |
 | --- | ---: | ---: |
-| Instrucciones | 7 542 / 9 434 | 79,9 % |
-| Líneas | 1 315 / 1 765 | 74,5 % |
-| Ramas | 541 / 699 | 77,4 % |
+| Instrucciones | 14 510 / 16 369 | 88,6 % |
+| Líneas | 2 435 / 2 865 | 85,0 % |
+| Ramas | 962 / 1 226 | 78,5 % |
 
 El informe se genera localmente en `luxurydelivery/target/site/jacoco/index.html` y `luxurydelivery/target/site/jacoco/jacoco.xml`. Los porcentajes corresponden solo al código Java y representan esa ejecución; `verify` genera el informe sin imponer un umbral de cobertura.
 
