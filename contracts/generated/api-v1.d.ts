@@ -250,7 +250,7 @@ export interface paths {
         put?: never;
         /**
          * Crear o recuperar un intento de checkout del cliente
-         * @description Un único intento cobrable por revisión. Los precios se obtienen de la cotización persistida. ORD-01 aún no abre sesiones de proveedor.
+         * @description Un único intento cobrable por revisión. Los precios se obtienen de la cotización persistida. En el sandbox Stripe se encola la apertura de sesión; el titular puede recuperar el enlace en GET /api/v1/checkouts/{checkoutId} cuando esté disponible y antes de payBy.
          */
         post: operations["createCheckout"];
         delete?: never;
