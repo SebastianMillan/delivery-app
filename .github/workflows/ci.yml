@@ -54,6 +54,9 @@ jobs:
       - name: Compilar y comprobar presupuestos de Angular
         if: matrix.module != 'contracts'
         run: npm run build
+      - name: Ejecutar pruebas del panel
+        if: matrix.module == 'luxurydelivery-frontend'
+        run: npm test -- --watch=false --browsers=ChromeHeadless
       - name: Ejecutar pruebas de la app cliente
         if: matrix.module == 'luxurydelivery-customer-app'
         run: |
