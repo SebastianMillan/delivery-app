@@ -1,0 +1,14 @@
+*
+!Dockerfile
+!package.json
+!package-lock.json
+!angular.json
+!tsconfig*.json
+!.postcssrc.json
+!postcss.config.js
+!tailwind.config.js
+!nginx.conf.template
+!public/
+!public/**
+!src/
+!src/**

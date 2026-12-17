@@ -1,6 +1,7 @@
 package com.deliverysl.luxurydelivery.security;
 
 import com.deliverysl.luxurydelivery.catalog.controller.CustomerCatalogController;
+import com.deliverysl.luxurydelivery.health.controller.HealthController;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtAuthenticationFilter;
 import com.deliverysl.luxurydelivery.user.controller.BrowserSessionController;
 import lombok.RequiredArgsConstructor;
@@ -78,6 +79,7 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, HealthController.LIVE, HealthController.READY).permitAll()
                         .requestMatchers(HttpMethod.GET, CustomerCatalogController.NEARBY_PATH).permitAll()
                         .requestMatchers("/cart", "/cart/**").hasRole("CLIENT")
                         .requestMatchers("/orders", "/orders/**").hasAnyRole("CLIENT", "EMPLOYEE", "RIDER", "ADMIN")

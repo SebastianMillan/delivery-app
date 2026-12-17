@@ -1,0 +1,13 @@
+services:
+  api:
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      DB_URL: ${DB_URL:?Define la URL JDBC de PostgreSQL}
+      DB_USER: ${DB_USER:?Define el usuario de PostgreSQL}
+      DB_PASSWORD: ${DB_PASSWORD:?Define la contraseña de PostgreSQL}
+      # Evita arrancar en H2 si la imagen todavía no incluye BASE-02.
+      SPRING_DATASOURCE_DRIVERCLASSNAME: org.postgresql.Driver
+      SPRING_FLYWAY_ENABLED: ${SPRING_FLYWAY_ENABLED:-true}
+      APP_AUTH_COOKIE_SECURE: ${APP_AUTH_COOKIE_SECURE:-true}
+      SPRINGDOC_API_DOCS_ENABLED: "false"
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
