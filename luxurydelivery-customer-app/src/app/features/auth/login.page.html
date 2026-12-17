@@ -1,0 +1,39 @@
+<ion-content role="presentation">
+  <main class="page-insets mx-auto max-w-md">
+    <a class="shop-link my-2" routerLink="/">‹ Explorar</a>
+    <div class="mt-4 rounded-2xl border border-line bg-panel p-5 sm:p-6">
+      <img src="luxury-mark.svg" width="40" height="40" alt="" />
+      <h1 class="mt-3 font-display text-3xl">Iniciar sesión</h1>
+      <p class="mt-2 text-sm text-muted">Entra con tu cuenta de cliente para hacer un pedido.</p>
+      <form class="mt-5 grid gap-4" [formRoot]="loginForm">
+        <label class="grid gap-1 text-sm font-semibold">
+          Usuario
+          <input
+            class="shop-input"
+            autocomplete="username"
+            autocapitalize="none"
+            [formField]="loginForm.username"
+          />
+        </label>
+        <label class="grid gap-1 text-sm font-semibold">
+          Contraseña
+          <input
+            class="shop-input"
+            type="password"
+            autocomplete="current-password"
+            [formField]="loginForm.password"
+          />
+        </label>
+        @if (loginForm().touched() && loginForm().invalid()) {
+          <p role="alert" class="text-sm text-rose-300">Revisa el usuario y la contraseña.</p>
+        }
+        @if (error()) {
+          <p role="alert" class="text-sm text-rose-300">{{ error() }}</p>
+        }
+        <button class="shop-primary" type="submit" [disabled]="loginForm().submitting()">
+          {{ loginForm().submitting() ? 'Entrando…' : 'Entrar' }}
+        </button>
+      </form>
+    </div>
+  </main>
+</ion-content>

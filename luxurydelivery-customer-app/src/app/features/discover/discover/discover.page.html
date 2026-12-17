@@ -1,0 +1,336 @@
+<ion-content role="presentation">
+  <div class="page-insets mx-auto max-w-6xl">
+    <header class="flex flex-wrap items-center justify-between gap-1 py-3 sm:py-4">
+      <div class="flex min-w-0 items-center gap-2">
+        <img src="luxury-mark.svg" width="36" height="36" alt="" />
+        <span class="font-display text-xl sm:text-2xl">Luxury Delivery</span>
+      </div>
+    </header>
+
+    <main>
+      <h1 class="sr-only">Explorar</h1>
+      @let field = zoneForm.postalCode();
+      @let postalError = field.touched() && field.invalid() ? field.errors()[0]?.message : '';
+      @let catalog = result();
+      @let restaurants = visibleRestaurants();
+      @let loading = catalog.kind === 'loading';
+
+      <form class="rounded-2xl border border-line bg-panel p-3 sm:w-fit" [formRoot]="zoneForm">
+        <div class="flex flex-wrap items-end gap-2">
+          <div class="min-w-36 flex-1 sm:min-w-64">
+            <label for="postal-code" class="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
+              <ion-icon [icon]="icons.locationOutline" class="text-gold" aria-hidden="true" />
+              Código postal de entrega
+            </label>
+            <input
+              class="min-h-11 w-full rounded-xl border border-line bg-rail px-3 text-base tabular-nums placeholder:text-muted"
+              id="postal-code"
+              type="text"
+              inputmode="numeric"
+              autocomplete="postal-code"
+              enterkeyhint="search"
+              placeholder="Ej. 41001"
+              [readOnly]="loading"
+              [formField]="zoneForm.postalCode"
+              [attr.aria-invalid]="postalError ? 'true' : null"
+              [attr.aria-describedby]="postalError ? 'postal-error' : null"
+            />
+          </div>
+          <button
+            type="submit"
+            class="flex min-h-11 min-w-23 items-center justify-center gap-1.5 rounded-xl bg-gold px-3 text-sm font-bold text-canvas disabled:opacity-70 sm:px-4"
+            [attr.aria-label]="loading ? 'Buscando restaurantes' : null"
+            [disabled]="loading"
+          >
+            @if (loading) {
+              <ion-spinner class="size-4" name="crescent" aria-hidden="true" />
+            } @else if (catalog.kind === 'error' && catalog.postalCode === field.value()) {
+              Reintentar
+            } @else {
+              Buscar
+              <ion-icon [icon]="icons.arrowForward" aria-hidden="true" />
+            }
+          </button>
+        </div>
+        @if (postalError) {
+          <p id="postal-error" class="mt-2 text-sm text-rose-300" role="alert">{{ postalError }}</p>
+        }
+      </form>
+
+      @defer (when profile()) {
+        <app-current-order [visible]="visible()" />
+      }
+
+      @if (categories().length > 0) {
+        <section class="mt-5" aria-labelledby="categories-title">
+          <h2 id="categories-title" class="text-sm font-bold">Categorías</h2>
+          <ul class="cuisines -mx-1.5 mt-1 flex snap-x gap-2 overflow-x-auto px-1.5 py-1.5">
+            <li class="w-21 shrink-0 snap-start">
+              <button
+                type="button"
+                class="cuisine-button"
+                [attr.aria-pressed]="cuisine() === null"
+                (click)="cuisine.set(null)"
+              >
+                <span class="cuisine-tile" aria-hidden="true"
+                  ><ion-icon [icon]="icons.gridOutline"
+                /></span>
+                Todas
+              </button>
+            </li>
+            @for (category of categories(); track category.name) {
+              <li class="w-21 shrink-0 snap-start">
+                <button
+                  type="button"
+                  class="cuisine-button"
+                  [attr.aria-pressed]="cuisine() === category.name"
+                  (click)="cuisine.set(category.name)"
+                >
+                  <span class="cuisine-tile relative overflow-hidden" aria-hidden="true">
+                    <ion-icon [icon]="icons.restaurantOutline" />
+                    @if (category.image; as image) {
+                      <img
+                        #thumbnail
+                        class="absolute inset-0 size-full object-cover"
+                        [src]="image"
+                        alt=""
+                        referrerpolicy="no-referrer"
+                        (error)="thumbnail.hidden = true"
+                      />
+                    }
+                  </span>
+                  {{ category.name }}
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="mt-4" aria-labelledby="restaurants-title">
+        @let canFilter = catalog.kind === 'ready' && catalog.restaurants.length > 0;
+        <div class="flex min-h-11 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <h2
+            #restaurantsTitle
+            id="restaurants-title"
+            class="font-display text-[1.65rem] leading-tight sm:text-3xl"
+            tabindex="-1"
+          >
+            Restaurantes
+          </h2>
+          @if (canFilter) {
+            <button
+              #filterButton
+              type="button"
+              class="filter-trigger"
+              [class.has-filters]="activeFilters() > 0"
+              [attr.aria-expanded]="filtersOpen()"
+              aria-controls="restaurant-filters"
+              (click)="toggleFilters()"
+            >
+              <ion-icon [icon]="icons.optionsOutline" aria-hidden="true" />
+              Filtros
+              @if (activeFilters() > 0) {
+                <span class="rounded-full bg-gold px-1.5 text-xs font-bold text-canvas">
+                  {{ activeFilters() }}<span class="sr-only"> activos</span>
+                </span>
+              }
+              <ion-icon
+                [icon]="icons.chevronDown"
+                [class.rotate-180]="filtersOpen()"
+                aria-hidden="true"
+              />
+            </button>
+          }
+        </div>
+
+        @if (canFilter) {
+          <form
+            id="restaurant-filters"
+            class="my-2 rounded-2xl border border-line bg-panel p-4"
+            aria-label="Filtros de restaurantes"
+            [hidden]="!filtersOpen()"
+            [formRoot]="filterForm"
+            (keydown.escape)="closeFilters()"
+          >
+            <label class="inline-flex min-h-11 items-center gap-2 text-sm font-semibold">
+              <input
+                id="filter-open"
+                class="size-5 accent-gold"
+                type="checkbox"
+                [formField]="filterForm.onlyOpen"
+              />
+              Abiertos ahora
+            </label>
+            <div class="mt-1 grid gap-3 sm:grid-cols-3">
+              <div class="grid min-w-0 content-start gap-1">
+                <label for="filter-price" class="text-sm font-semibold"
+                  >Precio medio de la carta</label
+                >
+                <select
+                  id="filter-price"
+                  class="shop-input"
+                  aria-describedby="filter-price-help"
+                  [formField]="filterForm.maxPrice"
+                >
+                  <option value="">Cualquier precio</option>
+                  <option value="15">Hasta 15 €</option>
+                  <option value="25">Hasta 25 €</option>
+                  <option value="40">Hasta 40 €</option>
+                </select>
+                <span id="filter-price-help" class="text-xs text-muted"
+                  >Por producto, sin envío</span
+                >
+              </div>
+              <label class="grid min-w-0 content-start gap-1 text-sm font-semibold">
+                Tiempo de entrega
+                <select
+                  id="filter-delivery"
+                  class="shop-input"
+                  [formField]="filterForm.maxDelivery"
+                >
+                  <option value="">Cualquier tiempo</option>
+                  <option value="30">Hasta 30 min</option>
+                  <option value="45">Hasta 45 min</option>
+                  <option value="60">Hasta 60 min</option>
+                </select>
+              </label>
+              <label class="grid min-w-0 content-start gap-1 text-sm font-semibold">
+                Valoración mínima
+                <select id="filter-rating" class="shop-input" [formField]="filterForm.minRating">
+                  <option value="">Cualquier valoración</option>
+                  <option value="4">4 de 5 o más</option>
+                  <option value="4.5">4,5 de 5 o más</option>
+                  <option value="4.8">4,8 de 5 o más</option>
+                </select>
+              </label>
+            </div>
+            <div class="mt-4 flex flex-wrap justify-end gap-2">
+              <button type="button" class="shop-link" (click)="resetFilterDraft()">
+                Restablecer
+              </button>
+              <button type="submit" class="shop-primary">Aplicar filtros</button>
+            </div>
+          </form>
+        }
+
+        <p role="status" class="text-sm text-muted" [class.sr-only]="restaurants.length > 0">
+          @switch (catalog.kind) {
+            @case ('idle') {
+              Introduce tu código postal.
+            }
+            @case ('loading') {
+              Buscando en {{ catalog.postalCode }}…
+            }
+            @case ('error') {
+              No se pudo cargar el catálogo de {{ catalog.postalCode }}.
+            }
+            @case ('ready') {
+              @if (catalog.restaurants.length === 0) {
+                Aún no hay restaurantes que repartan en {{ catalog.postalCode }}.
+              } @else if (restaurants.length === 0) {
+                No hay restaurantes con estos filtros.
+              } @else {
+                {{
+                  restaurants.length === 1 ? '1 restaurante' : restaurants.length + ' restaurantes'
+                }}
+              }
+            }
+          }
+        </p>
+
+        @if (canFilter && restaurants.length === 0) {
+          <button type="button" class="shop-link -ml-2" (click)="clearResultFilters()">
+            Quitar filtros
+          </button>
+        }
+
+        @if (catalog.kind === 'ready' && restaurants.length > 0) {
+          <ul
+            class="mt-2 grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            aria-label="Restaurantes de la zona"
+          >
+            @for (restaurant of restaurants; track restaurant.id) {
+              <li class="min-w-0">
+                <article
+                  class="rounded-2xl border border-line bg-panel wrap-anywhere"
+                  [attr.aria-labelledby]="'restaurant-' + restaurant.id"
+                >
+                  <a
+                    class="block rounded-2xl"
+                    [routerLink]="['/restaurantes', restaurant.id]"
+                    [queryParams]="{ cp: catalog.postalCode }"
+                  >
+                    <span
+                      class="restaurant-cover relative grid aspect-[2.4] place-items-center overflow-hidden rounded-t-[calc(var(--radius-2xl)-1px)] text-3xl text-gold"
+                      aria-hidden="true"
+                    >
+                      <ion-icon [icon]="icons.restaurantOutline" />
+                      @if (restaurant.image) {
+                        <img
+                          #portrait
+                          class="absolute inset-0 size-full object-cover"
+                          [src]="restaurant.image"
+                          alt=""
+                          [attr.loading]="$index < 2 ? 'eager' : 'lazy'"
+                          referrerpolicy="no-referrer"
+                          (error)="portrait.hidden = true"
+                        />
+                      }
+                    </span>
+                    <span class="flex items-start gap-2 px-3 pt-2.5">
+                      <span class="flex min-w-0 flex-1 flex-col">
+                        <span
+                          [id]="'restaurant-' + restaurant.id"
+                          class="font-display text-[1.35rem] leading-tight"
+                          >{{ restaurant.name }}</span
+                        >
+                        @if (restaurant.cuisine) {
+                          <span class="mt-0.5 text-sm text-muted">{{ restaurant.cuisine }}</span>
+                        }
+                      </span>
+                      @if (restaurant.rating > 0) {
+                        <span class="rating shrink-0">
+                          <ion-icon class="text-gold" [icon]="icons.star" aria-hidden="true" />
+                          {{ restaurant.rating | number: '1.1-1' }}
+                          <span class="sr-only">de 5</span>
+                        </span>
+                      }
+                    </span>
+                    <span class="flex min-h-11 items-center gap-2 px-3 text-sm">
+                      <span
+                        class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-muted"
+                      >
+                        @if (!restaurant.open) {
+                          <span class="font-medium">Cerrado</span>
+                        } @else if (restaurant.leadMinutes !== null) {
+                          <span class="inline-flex items-center gap-1">
+                            <ion-icon [icon]="icons.timeOutline" aria-hidden="true" />
+                            {{ restaurant.leadMinutes }} min
+                          </span>
+                        }
+                        @if (restaurant.open && restaurant.deliveryFee !== null) {
+                          <span>{{
+                            restaurant.deliveryFee === 0
+                              ? 'Envío gratis'
+                              : 'Envío ' + (restaurant.deliveryFee | currency: 'EUR')
+                          }}</span>
+                        }
+                      </span>
+                      <span class="sr-only">Ver carta</span>
+                      <ion-icon
+                        class="text-lg text-gold"
+                        [icon]="icons.chevronForward"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </a>
+                </article>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </main>
+  </div>
+</ion-content>

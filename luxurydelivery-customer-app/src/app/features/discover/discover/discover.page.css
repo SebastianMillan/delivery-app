@@ -1,0 +1,78 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+.cuisines {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+
+.cuisine-button {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  gap: 0.375rem;
+  border-radius: 0.75rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+  line-height: 1.15;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.cuisine-tile {
+  display: grid;
+  width: 3.125rem;
+  height: 3.125rem;
+  place-items: center;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  background: var(--color-panel);
+  color: var(--color-gold);
+  font-size: 1.35rem;
+}
+
+.cuisine-button[aria-pressed='true'] {
+  color: var(--color-gold);
+  font-weight: 700;
+}
+
+.cuisine-button[aria-pressed='true'] .cuisine-tile {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+.filter-trigger {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--color-line);
+  border-radius: 9999px;
+  padding: 0 0.625rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+.filter-trigger[aria-expanded='true'],
+.filter-trigger.has-filters {
+  border-color: var(--color-gold);
+  color: var(--color-gold);
+}
+
+.restaurant-cover {
+  background: radial-gradient(ellipse at 75% 20%, #3a3023, var(--color-rail) 75%);
+}
+
+.rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+  background: var(--color-rail);
+  color: var(--color-ivory);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}

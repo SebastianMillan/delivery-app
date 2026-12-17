@@ -1,0 +1,181 @@
+<ion-content role="presentation">
+  <main class="page-insets mx-auto max-w-xl">
+    <nav class="flex flex-wrap justify-between py-2" aria-label="Pedidos">
+      <a class="shop-link" routerLink="/">‹ Explorar</a>
+    </nav>
+
+    @if (id() !== null) {
+      @let order = detail.hasValue() ? detail.value() : undefined;
+      <header class="my-3 flex flex-wrap items-center justify-between gap-2">
+        <h1 #heading tabindex="-1" class="font-display text-3xl">
+          {{ order ? 'Pedido #' + order.id : 'Tu pedido' }}
+        </h1>
+        <button
+          type="button"
+          class="shop-link"
+          [disabled]="detail.isLoading() || detail.status() === 'idle'"
+          (click)="detail.reload()"
+        >
+          Actualizar estado
+        </button>
+      </header>
+      @if (detail.isLoading()) {
+        <p class="mb-2 text-sm text-muted" role="status">Consultando estado…</p>
+      }
+      @if (order) {
+        @if (!isInProgress(order.stateOrder)) {
+          <p class="rounded-xl border border-line bg-panel p-3 font-semibold" aria-live="polite">
+            {{ stateLabel[order.stateOrder] }}
+          </p>
+        }
+        <section
+          class="my-4 grid gap-3 rounded-2xl border border-line bg-panel p-4"
+          aria-label="Detalle de la compra"
+        >
+          <h2 class="font-display text-xl">{{ order.restaurantName ?? 'Restaurante' }}</h2>
+          <ul class="grid gap-2 text-sm" role="list">
+            @for (item of order.orderlineDTOList; track item.id) {
+              <li class="flex justify-between gap-3">
+                <span>{{ item.quantity }} × {{ item.product }}</span>
+                <span class="shrink-0 tabular-nums">{{
+                  item.subtotal | currency: order.currency
+                }}</span>
+              </li>
+            }
+          </ul>
+          <p class="flex justify-between border-t border-line pt-3 font-semibold">
+            <span>Total</span><span>{{ order.total | currency: order.currency }}</span>
+          </p>
+          <p class="text-sm text-muted">{{ paymentLabel[order.paymentStatus] }}</p>
+          @if (order.deliveryAddress; as address) {
+            <div class="text-sm">
+              <h3 class="font-semibold">Dirección de entrega</h3>
+              <p class="wrap-anywhere">
+                {{ address.street }}, {{ address.postalCode }} {{ address.city }}
+              </p>
+              @if (address.instructions) {
+                <p class="wrap-anywhere text-muted">{{ address.instructions }}</p>
+              }
+            </div>
+          }
+          @if (isInProgress(order.stateOrder)) {
+            <app-order-progress [order]="order" />
+          }
+        </section>
+      } @else if (detail.error() || detail.status() === 'idle') {
+        <p class="text-sm text-rose-300" role="alert">
+          {{ detail.status() === 'idle' ? 'El número de pedido no es válido.' : detailError() }}
+        </p>
+      }
+    } @else {
+      <header class="my-3 flex flex-wrap items-center justify-between gap-2">
+        <h1 #heading tabindex="-1" class="font-display text-3xl">Mi perfil</h1>
+        <button type="button" class="shop-link" [disabled]="logoutBusy()" (click)="logout()">
+          {{ logoutBusy() ? 'Cerrando sesión…' : 'Cerrar sesión' }}
+        </button>
+      </header>
+      @if (logoutError()) {
+        <p class="mb-2 text-sm text-rose-300" role="alert">{{ logoutError() }}</p>
+      }
+      @if (profile(); as account) {
+        <section
+          class="my-4 rounded-2xl border border-line bg-panel p-4"
+          aria-labelledby="account-title"
+        >
+          <h2 id="account-title" class="font-display text-xl">
+            {{ account.fullName || account.username }}
+          </h2>
+          <dl class="mt-3 grid gap-2 text-sm">
+            <div class="grid gap-1">
+              <dt class="text-muted">Usuario</dt>
+              <dd class="wrap-anywhere">{{ account.username }}</dd>
+            </div>
+            @if (account.email) {
+              <div class="grid gap-1">
+                <dt class="text-muted">Correo electrónico</dt>
+                <dd class="wrap-anywhere">{{ account.email }}</dd>
+              </div>
+            }
+            @if (account.createdAt) {
+              <div class="grid gap-1">
+                <dt class="text-muted">Cliente desde</dt>
+                <dd>{{ account.createdAt | date: 'longDate' }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+      }
+
+      <section aria-labelledby="my-orders-title">
+        <h2 id="my-orders-title" class="mb-3 font-display text-2xl">Mis pedidos</h2>
+        @if (list.isLoading()) {
+          <p role="status" class="mb-2 text-sm text-muted">Cargando pedidos…</p>
+        }
+        @if (list.hasValue()) {
+          @let result = list.value();
+          <ul class="grid gap-2" role="list">
+            @for (order of result.content; track order.id) {
+              @let inProgress = isInProgress(order.stateOrder);
+              @let progressing = inProgress && !order.incidentOpen;
+              <li>
+                <a
+                  class="grid gap-1 rounded-xl border border-line bg-panel p-3"
+                  [class.border-l-4]="progressing"
+                  [class.border-l-gold]="progressing"
+                  [routerLink]="['/pedidos', order.id]"
+                >
+                  <span class="flex flex-wrap justify-between gap-x-3">
+                    <strong>{{ order.restaurantName ?? 'Restaurante' }} · #{{ order.id }}</strong>
+                    <span class="tabular-nums">{{ order.total | currency: order.currency }}</span>
+                  </span>
+                  <span class="text-sm" [class.text-gold]="progressing">
+                    @if (progressing) {
+                      En curso ·
+                    } @else if (inProgress && order.incidentOpen) {
+                      Con incidencia ·
+                    }
+                    {{ stateLabel[order.stateOrder] }}
+                  </span>
+                  <span class="text-sm text-muted">{{ order.dateTime | date: 'short' }}</span>
+                </a>
+              </li>
+            } @empty {
+              <li class="rounded-xl border border-line bg-panel p-4 text-muted">
+                {{
+                  page() === 0
+                    ? 'Aún no has hecho ningún pedido.'
+                    : 'No hay pedidos en esta página.'
+                }}
+              </li>
+            }
+          </ul>
+          @if (page() > 0 || result.page.totalPages > 1) {
+            <nav class="mt-3 flex justify-between" aria-label="Páginas de pedidos">
+              <button
+                type="button"
+                class="shop-link disabled:opacity-50"
+                [disabled]="page() === 0 || list.isLoading()"
+                (click)="changePage(-1)"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                class="shop-link disabled:opacity-50"
+                [disabled]="page() + 1 >= result.page.totalPages || list.isLoading()"
+                (click)="changePage(1)"
+              >
+                Siguiente
+              </button>
+            </nav>
+          }
+        } @else if (list.error()) {
+          <p class="text-sm text-rose-300" role="alert">No se pudieron cargar tus pedidos.</p>
+          <button type="button" class="shop-primary mt-3" (click)="list.reload()">
+            Reintentar
+          </button>
+        }
+      </section>
+    }
+  </main>
+</ion-content>

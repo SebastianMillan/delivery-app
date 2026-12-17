@@ -1,0 +1,4 @@
+.back-button {
+  --color: var(--color-gold);
+  min-height: 2.75rem;
+}

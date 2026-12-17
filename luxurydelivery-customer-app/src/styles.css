@@ -1,0 +1,58 @@
+@layer theme, ionic, base, components, utilities;
+@import '@ionic/angular/css/core.css' layer(ionic);
+@import '@ionic/angular/css/structure.css' layer(ionic);
+@import 'tailwindcss';
+
+@theme {
+  --color-canvas: #080e1a;
+  --color-rail: #0c1322;
+  --color-panel: #111b2d;
+  --color-gold: #e7c688;
+  --color-ivory: #f7f1e4;
+  --color-muted: #aebacc;
+  --color-line: #283548;
+  --font-display: Georgia, 'Times New Roman', serif;
+}
+
+@utility page-insets {
+  --page-gutter: 1rem;
+  padding-top: var(--ion-safe-area-top, env(safe-area-inset-top, 0px));
+  padding-right: max(
+    var(--page-gutter),
+    var(--ion-safe-area-right, env(safe-area-inset-right, 0px))
+  );
+  padding-bottom: 1.5rem;
+  padding-left: max(var(--page-gutter), var(--ion-safe-area-left, env(safe-area-inset-left, 0px)));
+
+  @media (min-width: 40rem) {
+    --page-gutter: 2rem;
+  }
+}
+
+@utility shop-link {
+  @apply inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-gold;
+}
+
+@utility shop-primary {
+  @apply inline-flex min-h-11 items-center justify-center rounded-xl bg-gold px-4 py-2 text-sm font-bold text-canvas disabled:opacity-50;
+}
+
+@utility shop-input {
+  @apply min-h-11 w-full rounded-xl border border-line bg-rail px-3 py-2 text-base font-normal text-ivory;
+}
+
+:root {
+  --ion-background-color: var(--color-canvas);
+  --ion-text-color: var(--color-ivory);
+  --ion-font-family: var(--font-sans);
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-canvas text-ivory antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
