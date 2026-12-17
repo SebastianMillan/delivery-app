@@ -6,11 +6,13 @@ import { AdminEntityPage } from './features/admin/pages/admin-entity-page/admin-
 import { adminGuard, adminLayoutMatch, authGuard, catalogGuard, guestGuard } from './core/guards/auth-guard';
 import { ProfilePage } from './features/auth/profile/profile';
 import { operationsDemoRoutes } from './features/operations/operations-demo.routes';
+import { operationsKitchenRoutes } from './features/operations/operations-kitchen.routes';
 import type { CatalogPage } from './features/catalog/pages/catalog-page';
 
 export const routes: Routes = [
   { path: 'login', component: Login, canActivate: [guestGuard], title: 'Acceso | Luxury Delivery' },
   ...operationsDemoRoutes,
+  ...operationsKitchenRoutes,
   {
     path: 'carta',
     component: AdminShell,

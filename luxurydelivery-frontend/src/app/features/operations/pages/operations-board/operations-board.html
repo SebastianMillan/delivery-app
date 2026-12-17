@@ -59,11 +59,7 @@
           </header>
 
           @if (order.view === 'KITCHEN') {
-            <ul class="list-disc space-y-1 pl-5 text-slate-200">
-              @for (line of order.lines; track line.productId) {
-                <li>{{ line.quantity }} × {{ line.name }}</li>
-              }
-            </ul>
+            <app-kitchen-lines class="block" [lines]="order.lines" />
             @if (order.state === 'PENDING') {
               <p class="text-sm text-slate-300">
                 Límite de aceptación de muestra:

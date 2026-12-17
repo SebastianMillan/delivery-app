@@ -59,6 +59,15 @@
                   "with": "src/app/features/operations/operations-demo.routes.enabled.ts"
                 }
               ]
+            },
+            "operations-kitchen": {
+              "outputPath": "dist/luxurydelivery-frontend-operations-kitchen",
+              "fileReplacements": [
+                {
+                  "replace": "src/app/features/operations/operations-kitchen.routes.ts",
+                  "with": "src/app/features/operations/operations-kitchen.routes.enabled.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -74,6 +83,9 @@
             },
             "operations-demo": {
               "buildTarget": "luxurydelivery-frontend:build:development,operations-demo"
+            },
+            "operations-kitchen": {
+              "buildTarget": "luxurydelivery-frontend:build:development,operations-kitchen"
             }
           },
           "defaultConfiguration": "development"

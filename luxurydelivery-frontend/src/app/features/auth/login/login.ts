@@ -1,10 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, isDevMode, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize } from 'rxjs';
 import { Auth } from '../../../core/services/auth';
+import { operationsKitchenRoutes } from '../../operations/operations-kitchen.routes';
 
 @Component({
   selector: 'app-login',
@@ -44,7 +45,8 @@ export class Login {
       next: (profile) => {
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
         const canReturn = returnUrl && /^\/(?:carta|dashboard|profile|products|management\/[a-z]+)$/.test(returnUrl);
-        const destination = profile.roles.includes('ADMIN')
+        const kitchenReturn = operationsKitchenRoutes.length > 0 && isDevMode() && returnUrl === '/operations/kitchen';
+        const destination = kitchenReturn ? returnUrl : profile.roles.includes('ADMIN')
           ? canReturn ? returnUrl : '/dashboard'
           : returnUrl === '/profile' ? '/profile' : '/carta';
         this.form.controls.password.reset();

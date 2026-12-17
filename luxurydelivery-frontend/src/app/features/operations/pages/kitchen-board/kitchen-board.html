@@ -1,0 +1,151 @@
+<main class="min-h-dvh bg-admin-canvas px-4 py-6 sm:px-8 sm:py-10">
+  <div class="mx-auto max-w-4xl space-y-6">
+    <header class="rounded-2xl border border-admin-gold/20 bg-admin-panel p-6 sm:p-8">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p class="admin-eyebrow">Operaciones · Conexión local</p>
+          <h1 #heading tabindex="-1" class="admin-focus mt-2 font-display text-4xl text-admin-ivory">Cocina</h1>
+          <p class="mt-3 max-w-prose text-slate-300">Consulta los pedidos de tu sede y actualiza su preparación.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <a routerLink="/profile" class="admin-focus inline-flex min-h-11 items-center rounded-lg px-3 text-admin-gold">Mi perfil</a>
+          <app-logout />
+        </div>
+      </div>
+      @if (sites().length) {
+        <div class="admin-field mt-5 max-w-xs">
+          <label for="kitchen-site">Sede de cocina</label>
+          <select #siteSelect id="kitchen-site" class="admin-input" [disabled]="locked()"
+            [value]="restaurantId()" (change)="selectSite(siteSelect.value)">
+            @for (site of sites(); track site.restaurantId) {
+              <option [value]="site.restaurantId" [selected]="site.restaurantId === restaurantId()">
+                {{ siteNames().get(site.restaurantId) || 'Sede #' + site.restaurantId }}
+              </option>
+            }
+          </select>
+        </div>
+        @if (site()?.canWrite === false) {
+          <p class="mt-3 text-sm text-slate-300">Solo lectura en esta sede. No puedes ejecutar acciones de cocina.</p>
+        }
+      }
+    </header>
+
+    @if (loadingSites()) {
+      <p class="text-slate-300">Consultando tus sedes…</p>
+    } @else if (sitesError()) {
+      <p role="alert" class="text-rose-200">{{ sitesError() }}</p>
+      <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4"
+        (click)="loadSites()">Reintentar consulta de sedes</button>
+    } @else if (!sites().length) {
+      <p class="rounded-xl border border-dashed border-white/20 p-5 text-slate-300">Tu cuenta no tiene sedes con acceso a cocina.</p>
+    }
+
+    @if (site()) {
+      <section aria-labelledby="kitchen-queue">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="kitchen-queue" class="font-display text-2xl text-admin-ivory">Cola de cocina</h2>
+          <button #reloadButton type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 text-sm font-medium hover:bg-white/10 disabled:opacity-50"
+            [disabled]="locked()" (click)="reload()">Recargar cola y detalle</button>
+        </div>
+        <p role="alert" class="text-rose-200 not-empty:mt-4">{{ queueError() }}</p>
+        @if (loadingQueue()) {
+          <p class="mt-4 text-slate-300">Cargando pedidos…</p>
+        } @else if (queue(); as page) {
+          @if (page.items.length) {
+            <ul class="mt-4 grid gap-2">
+              @for (item of page.items; track item.orderId) {
+                <li>
+                  <button type="button" class="admin-focus flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-admin-panel px-4 py-3 text-left hover:border-admin-gold/60 disabled:opacity-70 aria-pressed:border-admin-gold"
+                    [disabled]="locked()" [attr.aria-pressed]="selectedId() === item.orderId" (click)="openOrder(item.orderId)">
+                    <span class="font-semibold text-admin-ivory">Pedido #{{ item.orderId }}</span>
+                    <span class="rounded-full bg-admin-rail px-3 py-1 text-sm font-medium text-admin-gold">{{ phases[item.state] }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="mt-4 rounded-xl border border-dashed border-white/20 p-5 text-slate-300">No hay pedidos de cocina en esta página.</p>
+          }
+          @if (page.page > 0 || page.hasNext) {
+            <nav aria-label="Páginas de la cola" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+              <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 disabled:opacity-50"
+                [disabled]="locked() || page.page === 0" (click)="paginate(page.page - 1)">Anterior</button>
+              <span>Página {{ page.page + 1 }}</span>
+              <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 disabled:opacity-50"
+                [disabled]="locked() || !page.hasNext" (click)="paginate(page.page + 1)">Siguiente</button>
+            </nav>
+          }
+        }
+      </section>
+
+      @if (selectedId()) {
+        <article class="space-y-4 rounded-2xl border border-white/10 bg-admin-panel p-5 sm:p-6">
+          <header class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 #detailHeading tabindex="-1" class="admin-focus font-display text-2xl text-admin-ivory">Detalle del pedido #{{ selectedId() }}</h2>
+              @if (order(); as current) {
+                <p class="mt-1 text-sm tabular-nums text-slate-300">Sede #{{ current.restaurantId }} · Versión {{ current.version }}</p>
+              }
+            </div>
+            @if (order(); as current) {
+              <p class="rounded-full bg-admin-rail px-3 py-1 text-sm font-medium text-admin-gold">{{ phases[current.state] }}</p>
+            }
+          </header>
+          <p role="alert" class="text-rose-200 empty:m-0">{{ detailError() || actionError() }}</p>
+          <p role="status" class="text-admin-ivory empty:m-0">{{ notice() }}</p>
+          @if (loadingDetail()) {
+            <p class="text-slate-300">Cargando detalle…</p>
+          }
+          @if (order(); as current) {
+            <app-kitchen-lines class="block" [lines]="current.lines" />
+            @if (current.state === 'PENDING') {
+              <p class="text-sm text-slate-300">
+                Límite de aceptación:
+                <time [attr.datetime]="current.acceptBy">{{ current.acceptBy | date:'dd/MM/yyyy HH:mm':'UTC' }} UTC</time>
+              </p>
+            }
+            <div class="flex flex-wrap gap-2">
+              @if (canAct('ACCEPT')) {
+                <button type="button" class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+                  [disabled]="locked() || needsReload()" (click)="act('ACCEPT')">Aceptar pedido</button>
+              }
+              @if (canAct('MARK_READY')) {
+                <button type="button" class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+                  [disabled]="locked() || needsReload()" (click)="act('MARK_READY')">Marcar como listo</button>
+              }
+              @if (canAct('REJECT') && !rejecting()) {
+                <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 font-medium disabled:opacity-50"
+                  [disabled]="locked() || needsReload()" (click)="startReject()">Rechazar pedido</button>
+              }
+            </div>
+            @if (rejecting()) {
+              <form class="max-w-lg space-y-2" method="post" aria-label="Rechazar pedido"
+                (submit)="$event.preventDefault(); act('REJECT', reasonInput.value)">
+                <label for="kitchen-reason" class="admin-field">Motivo del rechazo (obligatorio)</label>
+                <textarea #reasonInput id="kitchen-reason" name="reason" class="admin-input" rows="2"
+                  required maxlength="300" [disabled]="locked() || needsReload()"></textarea>
+                <div class="flex flex-wrap gap-2">
+                  <button type="submit" class="admin-focus min-h-11 rounded-lg border border-rose-300/50 px-4 font-medium text-rose-100 disabled:opacity-50"
+                    [disabled]="locked() || needsReload()">Confirmar rechazo</button>
+                  <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 disabled:opacity-50"
+                    [disabled]="locked()" (click)="cancelReject()">Volver al detalle</button>
+                </div>
+              </form>
+            }
+          }
+          @if (retry()) {
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="admin-focus min-h-11 rounded-lg border border-admin-gold/50 px-4 text-admin-gold disabled:opacity-50"
+                [disabled]="sending()" (click)="retryAction()">Reintentar la misma acción</button>
+              <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 disabled:opacity-50"
+                [disabled]="sending()" (click)="checkStatus()">Consultar estado sin reenviar</button>
+            </div>
+          }
+          @if (sending()) {
+            <p class="text-slate-300">Enviando la acción…</p>
+          }
+        </article>
+      }
+    }
+  </div>
+</main>

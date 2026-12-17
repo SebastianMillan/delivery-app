@@ -2,10 +2,12 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
 import { KitchenCommand, OperationsMock, OperationsOrder } from '../../services/operations-mock';
+import { KitchenLines } from '../../components/kitchen-lines';
+import { ORDER_PHASES } from '../../order-phases';
 
 @Component({
   selector: 'app-operations-board',
-  imports: [DatePipe, RouterLink, RouterLinkActive],
+  imports: [DatePipe, RouterLink, RouterLinkActive, KitchenLines],
   templateUrl: './operations-board.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -19,15 +21,7 @@ export class OperationsBoard {
   protected readonly message = signal('');
   protected readonly needsReload = signal(false);
 
-  protected readonly phases: Record<OperationsOrder['state'], string> = {
-    PENDING: 'Pendiente de aceptar',
-    IN_KITCHEN: 'En cocina',
-    READY: 'Listo para recoger',
-    ON_DELIVERY: 'En reparto',
-    DELIVERED: 'Entregado',
-    CANCELLED: 'Cancelado',
-    NOT_DELIVERED: 'No entregado',
-  };
+  protected readonly phases = ORDER_PHASES;
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus());
