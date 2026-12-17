@@ -1,0 +1,30 @@
+<section class="panel">
+  <p class="eyebrow">Modo demo · Acceso simulado</p>
+  <h1 #heading tabindex="-1">Activa tu acceso</h1>
+  <p class="muted" id="invitation-help">
+    Usa un código de prueba. No introduzcas una invitación real.
+  </p>
+
+  <form [formRoot]="invitationForm" method="post">
+    <div class="field">
+      <label for="invitation-code">Código de invitación (obligatorio)</label>
+      <input
+        id="invitation-code"
+        type="text"
+        autocomplete="off"
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        [formField]="invitationForm.code"
+        [attr.aria-invalid]="!!error()"
+        [attr.aria-describedby]="error() ? 'invitation-help invitation-error' : 'invitation-help'"
+        (input)="denied.set(false)"
+      />
+      <p id="invitation-error" class="field-error" aria-live="polite">{{ error() }}</p>
+    </div>
+    <button class="primary" type="submit" [disabled]="invitationForm().submitting()">
+      Activar invitación demo
+    </button>
+  </form>
+</section>

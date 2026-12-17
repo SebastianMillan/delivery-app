@@ -1,0 +1,62 @@
+# Luxury Delivery · Reparto
+
+Base preparatoria de `RID-01` con Angular 22, Ionic 9 y Capacitor 9. La app de reparto tiene su propio identificador de Android y de iOS: `com.deliverysl.luxurydelivery.rider`. La app de cliente usa `com.deliverysl.luxurydelivery.customer`.
+
+## Arrancar y verificar
+
+Desde `luxurydelivery-rider-app/`, con Node.js 24.15 o posterior de la rama 24 y npm 12.2.1:
+
+```bash
+npm ci
+npm run build
+npm test
+npm start
+```
+
+Abre [localhost:4400](http://localhost:4400). El arranque y el build normales muestran **Acceso aún no disponible**, también si entras por `/turno` o `/invitacion`. El build escribe en `dist/luxurydelivery-rider-app/browser`.
+
+### Probar el acceso ficticio
+
+Detén `npm start` si ocupa el puerto 4400. Habilita la demo explícitamente con:
+
+```bash
+npm run start:demo
+```
+
+1. Abre [localhost:4400/turno](http://localhost:4400/turno). Sin sesión, la app te lleva a la invitación.
+2. Prueba `DEMO-BAJA` o un código desconocido: el turno sigue cerrado.
+3. Usa `DEMO-ALBA`, comprueba que ves a **Alba Demo** y marca **Disponible para repartir**.
+4. Cierra sesión, vuelve a `/turno` y entra con `DEMO-MATEO`. Solo se muestra **Mateo Demo** y su disponibilidad empieza desmarcada.
+5. Recarga `/turno`: la sesión se pierde y vuelves a la invitación.
+
+Los códigos son datos de prueba; no introduzcas invitaciones reales. La sesión y la disponibilidad viven en memoria y la demo funciona sin backend. `npm run build:demo` genera un artefacto web separado en `dist/luxurydelivery-rider-app-demo/browser`. La configuración de Capacitor apunta al artefacto normal.
+
+## Preparar Android e iOS
+
+Ejecuta `npm ci` y `npm run build` en este módulo antes de preparar cualquiera de las plataformas. Los directorios `android/` e `ios/` se generan localmente con la versión de Capacitor fijada en el lockfile.
+
+### Android
+
+Instala [Android Studio 2026.1.4 o posterior](https://capacitorjs.com/docs/getting-started/environment-setup#android-requirements) con el SDK Platform 37 y Platform Tools. Para el emulador o dispositivo de prueba, el SDK de la app requiere Android API 26 o posterior.
+
+```bash
+npx --no cap add android   # Solo la primera vez
+npx --no cap sync android  # Tras cada nuevo build web
+npx --no cap open android
+```
+
+En Android Studio, sincroniza Gradle y ejecuta la variante `debug` en un emulador o un dispositivo.
+
+### iOS
+
+En macOS, instala [Xcode 27 o posterior y sus herramientas de línea de comandos](https://capacitorjs.com/docs/getting-started/environment-setup#ios-requirements). Se usa Swift Package Manager, el valor por defecto de Capacitor 9; el proyecto generado tiene iOS 16 como objetivo mínimo.
+
+```bash
+npx --no cap add ios   # Solo la primera vez
+npx --no cap sync ios  # Tras cada nuevo build web
+npx --no cap open ios
+```
+
+En Xcode, selecciona el esquema `App` y ejecuta en un simulador. Para un iPhone físico, configura el equipo y la firma de desarrollo en Xcode.
+
+La compilación web no valida la instalación nativa. El cliente HTTP generado de `BASE-03`, la sesión móvil de `AUTH-02`, el entorno HTTPS de `BASE-04` y la comprobación en dispositivos quedan para la integración de `RID-01`.

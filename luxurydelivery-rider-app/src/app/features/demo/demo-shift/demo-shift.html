@@ -1,0 +1,19 @@
+@if (session.shift(); as shift) {
+  <section class="panel">
+    <p class="eyebrow">Modo demo · Turno simulado</p>
+    <h1 #heading tabindex="-1">Tu turno, {{ shift.riderName }}</h1>
+    <p class="muted">La disponibilidad solo cambia en esta sesión de prueba.</p>
+
+    <label class="availability">
+      <input
+        #available
+        type="checkbox"
+        [checked]="shift.available"
+        (change)="session.setAvailable(available.checked)"
+      />
+      <span>Disponible para repartir</span>
+    </label>
+
+    <button type="button" class="secondary" (click)="logout()">Cerrar sesión demo</button>
+  </section>
+}
