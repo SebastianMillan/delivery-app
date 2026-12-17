@@ -28,11 +28,12 @@ cobertura usa la tarifa y la ventana de CAT-02; el intervalo de ruta es el del
 mock con origen fijo. Reenviar una fixture para rectificar crea una referencia
 inmutable nueva.
 
-ORD-01 puede congelar `VerifiedAddressResolver.resolve(addressId, customerId)`
-en su cotización y comprobar en ese momento el punto con
-`VerifiedDeliveryCoverage.checkForQuote`. La consulta toma el ID del cliente
-autenticado, nunca un ID elegido por el cliente. Un resolver ausente, una
-referencia desconocida o un destino ajeno deben impedir cotizar.
+Pasa el mismo `addressId` y la revisión vigente de `/cart` a
+`POST /api/v1/quotes`. La cotización congela la dirección del cliente
+autenticado y comprueba la cobertura y el mínimo de la zona. Un resolver
+ausente o una dirección desconocida o ajena impiden cotizar. El
+[intento de checkout](../contracts/README.md#corte-ord-01) conserva la
+cotización sin iniciar un cobro.
 
 Con una base PostGIS vacía, la prueba siguiente prepara sus propias cuentas,
 ventanas y zona, y reproduce el recorrido por HTTP:

@@ -1,6 +1,6 @@
 # Contratos de Luxury Delivery · BASE-03
 
-`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring ya sirve [`/api/v1/me`](../luxurydelivery/auth-01.md) y el catálogo administrativo con Bearer legado; [GEO-01](../luxurydelivery/geo-01.md) sirve direcciones y cobertura en el sandbox. Las fixtures sintéticas permiten probar el resto de rutas. El OpenAPI legacy se conserva aparte para comprobar la compatibilidad de los consumidores existentes.
+`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring ya sirve [`/api/v1/me`](../luxurydelivery/auth-01.md), catálogo administrativo, cotizaciones e intentos con Bearer legado. [`mobile-oidc`](../luxurydelivery/auth-02.md) añade Bearer OIDC para `/api/v1/me`, y [GEO-01](../luxurydelivery/geo-01.md) sirve direcciones y cobertura en el sandbox. Las fixtures sintéticas permiten probar las rutas que aún no están integradas. El OpenAPI legacy se conserva aparte para comprobar la compatibilidad de los consumidores existentes.
 
 | Archivo | Alcance |
 | --- | --- |
