@@ -30,6 +30,40 @@
     }
   },
   {
+    "name": "public-catalog-verified-address",
+    "actor": "client",
+    "operationId": "listPublicRestaurants",
+    "parameters": {
+      "query": {"addressId": "00000000-0000-4000-8000-000000000001", "typeId": "101", "search": "BRUMA", "size": 20}
+    },
+    "response": {
+      "status": 200,
+      "body": {
+        "coverageMode": "VERIFIED_ADDRESS", "currency": "EUR",
+        "page": 0, "size": 20, "hasNext": false, "emptyState": null,
+        "items": [{
+          "restaurantId": "101", "name": "Bruma de Luna", "description": "Cocina de temporada",
+          "location": "Sevilla", "image": "demo-covers/bruma.webp", "typeId": "101", "cuisine": "Cocina de autor",
+          "rating": 4.8, "deliveryStatus": "OPEN", "deliveryFeeMinor": 250, "leadMinutes": 40
+        }]
+      }
+    }
+  },
+  {
+    "name": "public-catalog-no-address-results",
+    "actor": "client",
+    "operationId": "listPublicRestaurants",
+    "parameters": {"query": {"addressId": "00000000-0000-4000-8000-000000000033"}},
+    "response": {
+      "status": 200,
+      "body": {
+        "coverageMode": "VERIFIED_ADDRESS", "currency": "EUR",
+        "page": 0, "size": 20, "hasNext": false, "items": [],
+        "emptyState": {"code": "NO_ADDRESS_RESULTS", "message": "No hay restaurantes que estén repartiendo en esta dirección. Prueba otra dirección o vuelve más tarde."}
+      }
+    }
+  },
+  {
     "name": "public-menu-paused",
     "operationId": "getPublicMenu",
     "parameters": {"path": {"restaurantId": "101"}, "query": {"postalCode": "41001", "categoryId": "305", "search": "tortilla"}},

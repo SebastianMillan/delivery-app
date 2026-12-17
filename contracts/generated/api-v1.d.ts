@@ -29,8 +29,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Explorar restaurantes por código postal aproximado
-         * @description Lectura anónima. Lista sedes activas con carta publicada que coinciden con el CP de descubrimiento. Incluye sedes cerradas o en pausa, identificadas por deliveryStatus. El resultado orienta la exploración: no confirma cobertura de una dirección, disponibilidad de compra ni tarifa final. Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
+         * Explorar restaurantes por código postal o dirección verificada propia
+         * @description Envía exactamente uno: postalCode (consulta anónima aproximada) o addressId (Bearer de Spring, permiso checkout:write y dirección verificada propia). Con postalCode se incluyen sedes cerradas o en pausa. Con addressId, solo aparecen sedes abiertas, con carta publicada y cobertura para el punto verificado; los filtros y la cobertura se aplican antes de paginar. No se devuelven datos de la dirección. Parámetros desconocidos, repetidos o ambos selectores devuelven 400.
          */
         get: operations["listPublicRestaurants"];
         put?: never;
@@ -624,6 +624,21 @@ export interface components {
         PublicRestaurantPage: {
             items: components["schemas"]["PublicRestaurant"][];
         } & components["schemas"]["PublicCatalogPageBase"];
+        PublicVerifiedRestaurantPage: {
+            /** @enum {string} */
+            coverageMode: "VERIFIED_ADDRESS";
+            /** @enum {string} */
+            currency: "EUR";
+            emptyState: {
+                /** @enum {string} */
+                code: "NO_ADDRESS_RESULTS" | "NO_FILTER_RESULTS" | "PAGE_OUT_OF_RANGE";
+                message: string;
+            } | null;
+            items: ({
+                /** @enum {string} */
+                deliveryStatus?: "OPEN";
+            } & components["schemas"]["PublicRestaurant"])[];
+        } & components["schemas"]["PageBase"];
         PublicMenuPage: {
             restaurant: components["schemas"]["PublicRestaurant"];
             items: components["schemas"]["PublicMenuItem"][];
@@ -1039,7 +1054,7 @@ export interface components {
     };
     parameters: {
         CatalogRestaurantId: components["schemas"]["ExistingId"];
-        /** @description Código postal de cinco cifras para exploración aproximada. */
+        /** @description Código postal de cinco cifras para exploración aproximada. Obligatorio si no se envía addressId. */
         CatalogPostalCode: string;
         /** @description Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas. */
         PublicCatalogSearch: string;
@@ -1079,9 +1094,11 @@ export interface operations {
     };
     listPublicRestaurants: {
         parameters: {
-            query: {
-                /** @description Código postal de cinco cifras para exploración aproximada. */
-                postalCode: components["parameters"]["CatalogPostalCode"];
+            query?: {
+                /** @description Código postal de cinco cifras para exploración aproximada. Obligatorio si no se envía addressId. */
+                postalCode?: components["parameters"]["CatalogPostalCode"];
+                /** @description Dirección verificada propia. Obligatoria si no se envía postalCode; requiere sesión de cliente. */
+                addressId?: components["schemas"]["Uuid"];
                 /** @description Tipo de cocina activo de la sede. */
                 typeId?: components["schemas"]["ExistingId"];
                 /** @description Subcadena literal del nombre de la sede o del producto, según la ruta, sin distinguir mayúsculas. */
@@ -1101,11 +1118,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicRestaurantPage"];
+                    "application/json": components["schemas"]["PublicRestaurantPage"] | components["schemas"]["PublicVerifiedRestaurantPage"];
                 };
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["CatalogVerificationUnavailable"];
         };
     };
     createCatalogRestaurant: {

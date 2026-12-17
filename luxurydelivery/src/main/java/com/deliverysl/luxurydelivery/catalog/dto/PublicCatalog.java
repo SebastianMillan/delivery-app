@@ -11,6 +11,7 @@ public final class PublicCatalog {
 
     public enum EmptyCode {
         NO_POSTAL_RESULTS("No hay restaurantes con carta publicada para este código postal. Prueba otro código postal."),
+        NO_ADDRESS_RESULTS("No hay restaurantes que estén repartiendo en esta dirección. Prueba otra dirección o vuelve más tarde."),
         NO_FILTER_RESULTS("No hay resultados con esta búsqueda y filtros. Prueba quitando algún filtro."),
         EMPTY_MENU("Esta sede no tiene platos disponibles en su carta. Vuelve al listado para ver otras sedes."),
         DELIVERY_UNAVAILABLE("Esta sede no está sirviendo pedidos en este momento. Elige otra sede o vuelve más tarde."),

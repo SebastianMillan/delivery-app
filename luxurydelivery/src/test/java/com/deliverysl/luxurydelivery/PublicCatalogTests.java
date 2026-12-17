@@ -168,6 +168,10 @@ class PublicCatalogTests {
                         .header(HttpHeaders.AUTHORIZATION, customer))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("catalog.request-failed"))
                 .andExpect(jsonPath("$.items").doesNotHaveJsonPath());
+        mvc.perform(get(RESTAURANTS).param("addressId", "00000000-0000-4000-8000-000000000001")
+                        .header(HttpHeaders.AUTHORIZATION, customer))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("catalog.request-failed"))
+                .andExpect(jsonPath("$.items").doesNotHaveJsonPath());
         mvc.perform(get(MENU, 101).param("postalCode", "41001"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.coverageMode").value("APPROXIMATE_POSTAL_CODE"))
                 .andExpect(jsonPath("$.items").isNotEmpty());

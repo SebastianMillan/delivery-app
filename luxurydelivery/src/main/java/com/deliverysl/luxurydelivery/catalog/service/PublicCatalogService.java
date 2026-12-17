@@ -3,13 +3,16 @@ package com.deliverysl.luxurydelivery.catalog.service;
 import com.deliverysl.luxurydelivery.catalog.dto.PublicCatalog.*;
 import com.deliverysl.luxurydelivery.catalog.repository.PublicCatalogRepository;
 import com.deliverysl.luxurydelivery.catalog.repository.PublicCatalogRepository.AllergenName;
+import com.deliverysl.luxurydelivery.catalog.repository.VerifiedCatalogRepository;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Eligible;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Ineligible;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Reason;
 import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility.Result;
 import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage;
+import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage.VerifiedPoint;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver;
+import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver.VerifiedAddress;
 import com.deliverysl.luxurydelivery.product.model.Product;
 import com.deliverysl.luxurydelivery.restaurant.model.Restaurant;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +28,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static com.deliverysl.luxurydelivery.catalog.dto.PublicCatalog.CoverageMode.APPROXIMATE_POSTAL_CODE;
@@ -39,6 +43,7 @@ public class PublicCatalogService {
     private final DeliveryEligibility eligibility;
     private final ObjectProvider<VerifiedAddressResolver> addresses;
     private final ObjectProvider<VerifiedDeliveryCoverage> verifiedCoverage;
+    private final ObjectProvider<VerifiedCatalogRepository> verifiedCatalog;
 
     public RestaurantPage listByPostalCode(String postalCode, Long typeId, String search, int page, int size) {
         var term = search.strip();
@@ -53,6 +58,21 @@ public class PublicCatalogService {
         return new RestaurantPage(APPROXIMATE_POSTAL_CODE, "EUR", items, page, size, slice.hasNext(), empty);
     }
 
+    public RestaurantPage listByVerifiedAddress(UUID addressId, long customerId, Long typeId, String search, int page, int size) {
+        var catalog = requireVerification(verifiedCatalog);
+        var point = verifiedPoint(addressId, customerId, () -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "La dirección verificada no está disponible. Revisa la dirección o elige otra."));
+        var now = Instant.now();
+        var term = search.strip();
+        var slice = catalog.findRestaurants(point, now, typeId, term, PageRequest.of(page, size));
+        var items = slice.getContent();
+        boolean filtered = typeId != null || !term.isEmpty();
+        boolean noFilterResults = filtered && items.isEmpty() && page == 0
+                && catalog.findRestaurants(point, now, null, "", PageRequest.of(0, 1)).hasContent();
+        var empty = emptyState(items, page, noFilterResults, EmptyCode.NO_ADDRESS_RESULTS);
+        return new RestaurantPage(VERIFIED_ADDRESS, "EUR", items, page, size, slice.hasNext(), empty);
+    }
+
     public MenuPage menuByPostalCode(String postalCode, long restaurantId, Long categoryId, String search, int page, int size) {
         var restaurant = catalog.findRestaurant(postalCode, restaurantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -63,14 +83,10 @@ public class PublicCatalogService {
 
     public MenuPage menuByVerifiedAddress(UUID addressId, long customerId, long restaurantId, Long categoryId, String search,
                                          int page, int size) {
-        var resolver = addresses.getIfAvailable();
-        var coverage = verifiedCoverage.getIfAvailable();
-        if (resolver == null || coverage == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "La consulta por dirección verificada no está disponible.");
-        }
-        var address = resolver.resolve(addressId, customerId).orElseThrow(PublicCatalogService::verifiedMenuNotFound);
+        var coverage = requireVerification(verifiedCoverage);
+        var point = verifiedPoint(addressId, customerId, PublicCatalogService::verifiedMenuNotFound);
         var restaurant = catalog.findRestaurant(null, restaurantId).orElseThrow(PublicCatalogService::verifiedMenuNotFound);
-        var result = coverage.check(restaurantId, address.point(), Instant.now());
+        var result = coverage.check(restaurantId, point, Instant.now());
         if (result instanceof Ineligible(var reason)) {
             if (reason != Reason.CLOSED && reason != Reason.PAUSED) {
                 throw verifiedMenuNotFound();
@@ -80,6 +96,18 @@ public class PublicCatalogService {
                     EmptyCode.DELIVERY_UNAVAILABLE.state());
         }
         return menu(restaurant, null, VERIFIED_ADDRESS, result, categoryId, search, PageRequest.of(page, size));
+    }
+
+    private VerifiedPoint verifiedPoint(UUID addressId, long customerId, Supplier<ResponseStatusException> notFound) {
+        return requireVerification(addresses).resolve(addressId, customerId).map(VerifiedAddress::point).orElseThrow(notFound);
+    }
+
+    private static <T> T requireVerification(ObjectProvider<T> provider) {
+        var adapter = provider.getIfAvailable();
+        if (adapter == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "La consulta por dirección verificada no está disponible.");
+        }
+        return adapter;
     }
 
     private MenuPage menu(Restaurant restaurant, String postalCode, CoverageMode mode, Result result,

@@ -109,6 +109,17 @@ class PostgresDeliveryCoverageTests {
     }
 
     @Test
+    void preservesJavaTimeZoneIdsThatNeedNotExistInPostgres() {
+        jdbc.sql("UPDATE delivery_policy SET time_zone = 'SystemV/EST5' WHERE restaurant_id = :id")
+                .param("id", restaurantId).update();
+        opening(7, "07:00", "08:00");
+        zone(restaurantId, ZONE, 1, "2.50", "0.00", 40);
+
+        assertOpenAt("2030-01-20T12:00:00Z");
+        assertClosedAt("2030-01-20T13:00:00Z");
+    }
+
+    @Test
     void aClosureOverridesOpenHoursAndAPauseTakesPrecedence() {
         opening(7, "00:00", "00:00");
         zone(restaurantId, ZONE, 1, "2.50", "0.00", 40);

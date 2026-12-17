@@ -7,6 +7,7 @@ import com.deliverysl.luxurydelivery.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -14,17 +15,24 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -35,9 +43,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Transactional
 class PostgresVerifiedAddressTests {
-    private static final String MENU = "/api/v1/catalog/restaurants/{restaurantId}/menu";
+    private static final String LIST = "/api/v1/catalog/restaurants";
+    private static final String MENU = LIST + "/{restaurantId}/menu";
 
-    @Autowired private JdbcClient jdbc;
+    @MockitoSpyBean private JdbcClient jdbc;
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
     @Autowired private JwtProvider tokens;
@@ -168,6 +177,128 @@ class PostgresVerifiedAddressTests {
 
         jdbc.sql("UPDATE delivery.restaurant SET active = false WHERE id = :id").param("id", restaurantId).update();
         expectMenuNotFound(menu(owner, inside, restaurantId));
+    }
+
+    @Test
+    void filtersBeforePagingAndRunsOneCoverageQueryRegardlessOfPageSize() throws Exception {
+        long type = jdbc.sql("INSERT INTO delivery.type(name, active) VALUES ('Cocina catálogo', true) RETURNING id")
+                .query(Long.class).single();
+        long outside = listSite("Lista A fuera", type);
+        jdbc.sql("UPDATE delivery.delivery_zone SET area = public.ST_Translate(area, 10, 10) WHERE restaurant_id = :site")
+                .param("site", outside).update();
+        long paused = listSite("Lista B pausa", type);
+        jdbc.sql("UPDATE delivery.delivery_policy SET paused = true WHERE restaurant_id = :site")
+                .param("site", paused).update();
+        long closed = listSite("Lista C cierre", type);
+        jdbc.sql("""
+                INSERT INTO delivery.delivery_closure
+                VALUES (:site, CURRENT_TIMESTAMP - INTERVAL '1 hour', CURRENT_TIMESTAMP + INTERVAL '1 hour')
+                """).param("site", closed).update();
+        long noSchedule = listSite("Lista D sin horario", type);
+        jdbc.sql("DELETE FROM delivery.delivery_opening WHERE restaurant_id = :site").param("site", noSchedule).update();
+        long unpublished = listSite("Lista E sin carta", type);
+        jdbc.sql("""
+                UPDATE delivery.product SET menu_status = 'SOLD_OUT'
+                WHERE category_id IN (SELECT id FROM delivery.category WHERE restaurant_id = :site)
+                """).param("site", unpublished).update();
+        listSite("Lista F otro tipo", null);
+        long first = listSite("Lista Z", type);
+        long second = listSite("Lista Z", type);
+        jdbc.sql("""
+                INSERT INTO delivery.delivery_zone (restaurant_id, area, priority, fee, minimum_subtotal, lead_minutes)
+                SELECT restaurant_id, area, 2, 1.25, 50.00, 25
+                FROM delivery.delivery_zone WHERE restaurant_id = :site
+                """).param("site", first).update();
+
+        var id = verify("EDGE");
+        var request = list(owner, id).param("typeId", Long.toString(type)).param("search", "  LiStA  ");
+        clearInvocations(jdbc);
+        mvc.perform(request.param("size", "1")).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.coverageMode").value("VERIFIED_ADDRESS"))
+                .andExpect(jsonPath("$.items[*].restaurantId", contains(Long.toString(first))))
+                .andExpect(jsonPath("$.items[0].deliveryStatus").value("OPEN"))
+                .andExpect(jsonPath("$.items[0].deliveryFeeMinor").value(125))
+                .andExpect(jsonPath("$.items[0].leadMinutes").value(25))
+                .andExpect(jsonPath("$.items[0].phone").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.addressId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.hasNext").value(true));
+        Mockito.verify(jdbc, times(2)).sql(anyString()); // One owner lookup and one paginated coverage query.
+
+        clearInvocations(jdbc);
+        mvc.perform(list(owner, id).param("typeId", Long.toString(type)).param("search", "lista").param("size", "100"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].restaurantId", contains(Long.toString(first), Long.toString(second))))
+                .andExpect(jsonPath("$.hasNext").value(false));
+        Mockito.verify(jdbc, times(2)).sql(anyString());
+
+        mvc.perform(list(owner, id).param("typeId", Long.toString(type)).param("size", "1").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].restaurantId", contains(Long.toString(second))))
+                .andExpect(jsonPath("$.hasNext").value(false));
+        mvc.perform(list(owner, id).param("search", "%"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.emptyState.code").value("NO_FILTER_RESULTS"));
+        mvc.perform(list(owner, verify("OUTSIDE")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.emptyState.code").value("NO_ADDRESS_RESULTS"));
+    }
+
+    @Test
+    void listRequiresAnOwnedAddressAndDoesNotChangeTheAnonymousPostalLookup() throws Exception {
+        long site = listSite("Sede consulta CP", null);
+        var addressId = verify("INSIDE");
+        for (var request : List.of(list(otherCustomer, addressId), list(owner, UUID.randomUUID()))) {
+            mvc.perform(request).andExpect(status().isNotFound())
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
+                    .andExpect(jsonPath("$.code").value("catalog.not-found"))
+                    .andExpect(jsonPath("$.items").doesNotHaveJsonPath());
+        }
+        mvc.perform(get(LIST).param("addressId", addressId.toString())).andExpect(status().isUnauthorized());
+        long nonCustomer = user();
+        jdbc.sql("INSERT INTO delivery.admin(id) VALUES (:id)").param("id", nonCustomer).update();
+        mvc.perform(list(nonCustomer, addressId)).andExpect(status().isForbidden());
+        mvc.perform(list(owner, addressId).param("postalCode", "41001")).andExpect(status().isBadRequest());
+        mvc.perform(list(owner, addressId).param("longitude", "0")).andExpect(status().isBadRequest());
+        mvc.perform(get(LIST).param("postalCode", "41001").param("search", "Sede consulta CP"))
+                .andExpect(status().isOk()).andExpect(content().json("""
+                        {"coverageMode":"APPROXIMATE_POSTAL_CODE","currency":"EUR","page":0,"size":20,
+                         "hasNext":false,"emptyState":null,"items":[{"restaurantId":"%d","name":"Sede consulta CP",
+                         "description":null,"location":null,"image":null,"typeId":null,"cuisine":null,
+                         "rating":0,"deliveryStatus":"OPEN","deliveryFeeMinor":999,"leadMinutes":75}]}
+                        """.formatted(site), JsonCompareMode.STRICT));
+    }
+
+    private long listSite(String name, Long typeId) {
+        long site = jdbc.sql("""
+                INSERT INTO delivery.restaurant(name, active, rating, type_id, delivery_postal_code, delivery_accepting_orders,
+                    delivery_opens_at, delivery_closes_at, delivery_fee, delivery_lead_minutes)
+                VALUES (:name, true, 0, :typeId, '41001', true, '00:00', '00:00', 9.99, 75) RETURNING id
+                """).param("name", name).param("typeId", typeId).query(Long.class).single();
+        jdbc.sql("INSERT INTO delivery.delivery_policy SELECT :site, 'UTC', false").param("site", site).update();
+        jdbc.sql("""
+                INSERT INTO delivery.delivery_opening SELECT :site, day, TIME '00:00', TIME '00:00'
+                FROM generate_series(1, 7) AS day
+                """).param("site", site).update();
+        jdbc.sql("""
+                INSERT INTO delivery.delivery_zone (restaurant_id, area, priority, fee, minimum_subtotal, lead_minutes)
+                SELECT :site, area, priority, fee, minimum_subtotal, lead_minutes
+                FROM delivery.delivery_zone WHERE restaurant_id = :source
+                """).param("site", site).param("source", restaurantId).update();
+        jdbc.sql("""
+                WITH category AS (
+                    INSERT INTO delivery.category(restaurant_id, name, active, no_category)
+                    VALUES (:site, 'Carta', true, false) RETURNING id
+                ), product AS (
+                    INSERT INTO delivery.product(category_id, name, active, price, menu_status)
+                    SELECT id, 'Publicado', true, 12, 'PUBLISHED' FROM category RETURNING id
+                )
+                INSERT INTO delivery.food(id, calories, food_portion) SELECT id, 100, 'FULL' FROM product
+                """).param("site", site).update();
+        return site;
+    }
+
+    private MockHttpServletRequestBuilder list(long customerId, UUID addressId) {
+        return get(LIST).param("addressId", addressId.toString()).header(HttpHeaders.AUTHORIZATION, bearer(customerId));
     }
 
     @Test

@@ -21,15 +21,22 @@ paths:
   /api/v1/catalog/restaurants:
     get:
       operationId: listPublicRestaurants
-      summary: Explorar restaurantes por código postal aproximado
+      summary: Explorar restaurantes por código postal o dirección verificada propia
       description: >
-        Lectura anónima. Lista sedes activas con carta publicada que coinciden con el CP de descubrimiento.
-        Incluye sedes cerradas o en pausa, identificadas por deliveryStatus. El resultado orienta la exploración:
-        no confirma cobertura de una dirección, disponibilidad de compra ni tarifa final.
-        Los parámetros desconocidos o repetidos devuelven 400. La ubicación solo se indica con postalCode.
-      security: []
+        Envía exactamente uno: postalCode (consulta anónima aproximada) o addressId (Bearer de Spring,
+        permiso checkout:write y dirección verificada propia). Con postalCode se incluyen sedes cerradas o en pausa.
+        Con addressId, solo aparecen sedes abiertas, con carta publicada y cobertura para el punto verificado;
+        los filtros y la cobertura se aplican antes de paginar. No se devuelven datos de la dirección.
+        Parámetros desconocidos, repetidos o ambos selectores devuelven 400.
+      security:
+        - {}
+        - legacyBearer: []
       parameters:
         - {$ref: '#/components/parameters/CatalogPostalCode'}
+        - in: query
+          name: addressId
+          schema: {$ref: '#/components/schemas/Uuid'}
+          description: Dirección verificada propia. Obligatoria si no se envía postalCode; requiere sesión de cliente.
         - in: query
           name: typeId
           schema: {$ref: '#/components/schemas/ExistingId'}
@@ -42,9 +49,15 @@ paths:
           description: Página ordenada por nombre de sede e ID, con próximos pasos si está vacía.
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PublicRestaurantPage'}
+              schema:
+                oneOf:
+                  - {$ref: '#/components/schemas/PublicRestaurantPage'}
+                  - {$ref: '#/components/schemas/PublicVerifiedRestaurantPage'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/CatalogVerificationUnavailable'}
     post:
       operationId: createCatalogRestaurant
       summary: Crear una sede con su categoría por defecto
@@ -675,9 +688,8 @@ components:
     CatalogPostalCode:
       in: query
       name: postalCode
-      required: true
       schema: {type: string, pattern: '^[0-9]{5}$'}
-      description: Código postal de cinco cifras para exploración aproximada.
+      description: Código postal de cinco cifras para exploración aproximada. Obligatorio si no se envía addressId.
     PublicCatalogSearch:
       in: query
       name: search
@@ -938,6 +950,29 @@ components:
           type: array
           maxItems: 100
           items: {$ref: '#/components/schemas/PublicRestaurant'}
+    PublicVerifiedRestaurantPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PageBase'}]
+      unevaluatedProperties: false
+      required: [coverageMode, currency, emptyState, items]
+      properties:
+        coverageMode: {type: string, enum: [VERIFIED_ADDRESS]}
+        currency: {type: string, enum: [EUR]}
+        emptyState:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: {type: string, enum: [NO_ADDRESS_RESULTS, NO_FILTER_RESULTS, PAGE_OUT_OF_RANGE]}
+            message: {type: string, minLength: 1}
+        items:
+          type: array
+          maxItems: 100
+          items:
+            allOf: [{$ref: '#/components/schemas/PublicRestaurant'}]
+            type: object
+            properties:
+              deliveryStatus: {type: string, enum: [OPEN]}
     PublicMenuPage:
       type: object
       allOf: [{$ref: '#/components/schemas/PublicCatalogPageBase'}]

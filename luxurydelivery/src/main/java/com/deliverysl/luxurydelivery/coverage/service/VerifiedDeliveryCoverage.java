@@ -50,9 +50,6 @@ public class VerifiedDeliveryCoverage {
             return new Ineligible(Reason.CLOSED);
         }
         var policy = configuredPolicy.get();
-        var local = now.atZone(policy.timeZone());
-        boolean open = !policy.closedExceptionally()
-                && policy.openings().stream().anyMatch(opening -> opening.contains(local));
-        return eligibility.evaluate(policy.paused(), open, policy.tariff(), now, subtotal);
+        return eligibility.evaluate(policy.paused(), policy.open(), policy.tariff(), now, subtotal);
     }
 }

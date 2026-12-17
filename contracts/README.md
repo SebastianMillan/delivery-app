@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | AUTH | Identidad, roles y membresías de la sesión | `GET /api/v1/me` |
 | CAT | Explorar sedes y cartas activas por CP, sin sesión | `GET /api/v1/catalog/restaurants`, `GET /api/v1/catalog/restaurants/{restaurantId}/menu` |
+| CAT | Explorar sedes abiertas con cobertura para una dirección verificada propia | `GET /api/v1/catalog/restaurants?addressId=…` |
 | CAT | Leer una carta para una dirección verificada propia | `GET /api/v1/catalog/restaurants/{restaurantId}/menu?addressId=…` |
 | CAT | Alta y baja lógica de sedes (plataforma) | `POST /api/v1/catalog/restaurants`, `PUT /api/v1/catalog/restaurants/{restaurantId}/deactivation` |
 | CAT | Buscar productos, crear borrador y actualizar la publicación en una sede | `GET …/{restaurantId}/products`, `POST …/{restaurantId}/dishes`, `PUT …/{restaurantId}/products/{productId}/publication` (bajo `/api/v1/catalog/restaurants`) |
@@ -43,9 +44,10 @@ La fixture de identidades está en [`fixtures/identities.json`](fixtures/identit
 
 ### Exploración y carta
 
-- El listado es anónimo y requiere `postalCode` de cinco cifras. Incluye sedes activas con al menos un producto público en ese CP y admite `typeId`. La carta admite `categoryId`; ambos endpoints aceptan búsqueda literal por nombre (`search`, sin distinguir mayúsculas), `page` (0 a 1 000 000) y `size`. `GET /catalog/nearby` sigue siendo el contrato de la app actual.
-- Para la carta, enviar exactamente `postalCode` o `addressId`; se rechazan parámetros desconocidos o repetidos, incluidas las coordenadas. Por CP, el modo es `APPROXIMATE_POSTAL_CODE` y la carta publicada sigue visible si la sede está cerrada o en pausa. Una sede inexistente, interna, inactiva o de otro CP devuelve el mismo `404`.
-- Con `addressId`, usar el Bearer actual de Spring con el permiso `checkout:write`. El servidor resuelve solo la dirección verificada del titular y comprueba su punto con PostGIS. El modo `VERIFIED_ADDRESS` usa la tarifa y plazo de la zona aplicable cuando la sede está abierta. Si la sede está cerrada o en pausa, devuelve `items: []`, `emptyState.code: DELIVERY_UNAVAILABLE` y no confirma pertenencia a la zona. Un destino fuera de zona, ajeno, inexistente o no verificado devuelve `404` sin datos de la dirección. Sin adaptadores devuelve `503`; no vuelve a CP. La compra revalida la cobertura al cotizar.
+- El listado admite `typeId` y la carta `categoryId`. Ambos aceptan búsqueda literal por nombre (`search`, sin distinguir mayúsculas), `page` (0 a 1 000 000) y `size`. `GET /catalog/nearby` sigue siendo el contrato de la app actual.
+- Enviar exactamente `postalCode` o `addressId`; se rechazan parámetros desconocidos o repetidos, incluidas las coordenadas. Por CP, la consulta es anónima (`APPROXIMATE_POSTAL_CODE`): el listado conserva sedes activas con carta publicada y la carta sigue visible si la sede está cerrada o en pausa. Una sede inexistente, interna, inactiva o de otro CP devuelve el mismo `404` al consultar la carta.
+- Con `addressId`, usar el Bearer actual de Spring con el permiso `checkout:write`. El servidor resuelve solo la dirección verificada del titular y comprueba su punto con PostGIS. El listado `VERIFIED_ADDRESS` solo incluye sedes abiertas con carta publicada y zona aplicable. Aplica filtros y cobertura antes de paginar y, si no hay sedes disponibles, devuelve `NO_ADDRESS_RESULTS`. La tarifa y el plazo se toman de la zona ganadora.
+- En la carta precisa, un cierre o pausa devuelve `items: []`, `emptyState.code: DELIVERY_UNAVAILABLE` y no confirma pertenencia a la zona. Una sede fuera de zona en la carta o una dirección ajena, inexistente o no verificada devuelven `404` sin datos de la dirección. Sin adaptadores devuelve `503`; no vuelve a CP. La compra revalida la cobertura al cotizar.
 - Las fixtures `public-catalog-*` y `public-menu-*` cubren la exploración por CP y la carta consultada para una dirección verificada.
 
 ### Ámbitos y vistas de ejemplo
@@ -127,7 +129,7 @@ Para comprobar cambios incompatibles en v1, compara contra la revisión que ya c
 
 El ejemplo compara cambios locales; para una rama ya confirmada, sustituye `HEAD` por el commit base. Compara versiones del mismo contrato: `openapi.yaml` con otra versión de v1; una captura de springdoc con otra captura de springdoc. Los controles de esquema no sustituyen la prueba real de autorización, idempotencia, concurrencia ni integración.
 
-Al comparar la carta con `21d61fa`, `oasdiff --flatten-allof` avisa del nuevo `oneOf`. La primera rama conserva el esquema anterior y la segunda queda reservada a `addressId`. Los valores de `coverageMode` son excluyentes; las pruebas de contrato comprueban que cada respuesta valida solo en su rama.
+Al comparar el listado con `c654782` o la carta con `21d61fa`, `oasdiff --flatten-allof` avisa del nuevo `oneOf`. La primera rama conserva el esquema anterior y la segunda queda reservada a `addressId`. Los valores de `coverageMode` son excluyentes; las pruebas de contrato comprueban que cada respuesta valida solo en su rama.
 
 La captura de Spring Boot 3.5 permanece en `e2db35e:contracts/legacy/springdoc.json`.
 Springdoc 3.3 publica formatos y límites que ya figuraban en los tipos Java,
