@@ -1,6 +1,6 @@
 # Contratos de Luxury Delivery · BASE-03
 
-`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring ya sirve [`/api/v1/me`](../luxurydelivery/auth-01.md) y el catálogo administrativo con Bearer legado. Las fixtures sintéticas permiten probar el resto de rutas mientras se integran por dominio. El OpenAPI legacy se conserva aparte para comprobar la compatibilidad de los consumidores existentes.
+`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring ya sirve [`/api/v1/me`](../luxurydelivery/auth-01.md) y el catálogo administrativo con Bearer legado; [GEO-01](../luxurydelivery/geo-01.md) sirve direcciones y cobertura en el sandbox. Las fixtures sintéticas permiten probar el resto de rutas. El OpenAPI legacy se conserva aparte para comprobar la compatibilidad de los consumidores existentes.
 
 | Archivo | Alcance |
 | --- | --- |
@@ -16,6 +16,7 @@
 | AUTH | Identidad, roles y membresías de la sesión | `GET /api/v1/me` |
 | CAT | Alta y baja lógica de sedes (plataforma) | `POST /api/v1/catalog/restaurants`, `PUT /api/v1/catalog/restaurants/{restaurantId}/deactivation` |
 | CAT | Buscar productos, crear borrador y actualizar la publicación en una sede | `GET …/{restaurantId}/products`, `POST …/{restaurantId}/dishes`, `PUT …/{restaurantId}/products/{productId}/publication` (bajo `/api/v1/catalog/restaurants`) |
+| GEO | Verificar y rectificar un destino sintético | `POST /api/v1/addresses` |
 | CAT | Resolver cobertura para una dirección verificada | `POST /api/v1/coverage/checks` |
 | ORD | Crear cotización a partir de una revisión del carrito | `POST /api/v1/quotes` |
 | ORD / PAY | Crear y recuperar intento de checkout | `POST /api/v1/checkouts`, `GET /api/v1/checkouts/{checkoutId}` |
@@ -53,6 +54,7 @@ El servidor vuelve a comprobar propiedad, sede, estado y permisos al leer o modi
 ### Puntos de integración entre dominios
 
 - **Cobertura → cotización:** un `addressId` identifica una dirección verificada del cliente. CAT devuelve elegibilidad, causa si está fuera, o tarifa, mínimo y ventana si sirve. ORD vuelve a consultar cobertura al cotizar; no acepta importe ni ventana del cliente.
+- **Dirección → cobertura:** `verifyAddress` devuelve un `addressId` solo si el destino tiene un punto inequívoco y una ruta estimable. Si hay ambigüedad devuelve candidatos; reenviar la fixture elegida para obtener un ID. Un fallo sin estimación permite reintentar o cambiar de destino.
 - **Checkout ↔ pagos:** ORD persiste el intento y la instantánea, y PAY abre sesión con `checkoutId` como referencia, importe exacto, moneda y plazo de servicio. PAY entrega a ORD un resultado verificado con referencia de cargo opaca, intento, importe, moneda e instante de captura. ORD valida correlación y activa un único pedido o deja `CLOSED_UNFULFILLED` sin `orderId` para tramitar el reembolso. El retorno del proveedor solo provoca reconsulta; no confirma el pago.
 - **Despacho ↔ pedidos:** DSP decide ofertas, asignación y su versión; ORD decide el estado (`PENDING → IN_KITCHEN → READY → ON_DELIVERY → DELIVERED`, con cierres alternativos). La recogida exige `READY`, asignación vigente y ausencia de incidencia bloqueante; DSP valida asignación y PIN y solicita la transición a ORD. La API confirma el resultado después de persistirlo. La huella y `requestId` se conservan al cruzar el límite.
 - **Eventos:** reintentos conservan `eventId`; la versión operativa `aggregateVersion` puede repetirse en eventos distintos del mismo pedido, mientras `eventSequence` siempre avanza. Un consumidor que exige causalidad detecta huecos antes de aplicar efectos. Los esquemas v1 cierran la forma de cada payload; para un cambio incompatible de un evento hay que pactar una versión y convivencia antes de publicarlo.

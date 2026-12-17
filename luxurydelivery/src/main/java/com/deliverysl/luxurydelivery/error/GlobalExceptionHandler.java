@@ -12,7 +12,6 @@ import com.deliverysl.luxurydelivery.restaurant.exception.RestaurantNotFoundExce
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtTokenException;
 import com.deliverysl.luxurydelivery.type.exception.ProtectedTypeException;
 import com.deliverysl.luxurydelivery.type.exception.TypeNotFoundException;
-import com.deliverysl.luxurydelivery.user.controller.MeController;
 import com.deliverysl.luxurydelivery.user.exception.PasswordNotMatchException;
 import com.deliverysl.luxurydelivery.user.exception.UserNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,7 +51,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleInvalidSession(HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
                 "La sesión no está disponible.");
-        if (request.getRequestURI().equals(request.getContextPath() + MeController.PATH) || isCatalogV1(request)) {
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/")) {
             problem.setType(URI.create("urn:luxury:problem:auth:session-required"));
             problem.setTitle("Sesión requerida");
             problem.setProperty("code", "auth.session-required");

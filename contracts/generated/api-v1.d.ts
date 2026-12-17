@@ -130,6 +130,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/addresses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verificar un destino sintético para el cliente autenticado
+         * @description Solo en el sandbox GEO. Una rectificación satisfactoria devuelve un nuevo ID; no modifica direcciones verificadas anteriormente.
+         */
+        post: operations["verifyAddress"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/coverage/checks": {
         parameters: {
             query?: never;
@@ -139,7 +159,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Consultar si una sede sirve una dirección verificada del cliente */
+        /**
+         * Consultar si una sede sirve una dirección verificada del cliente
+         * @description El sandbox GEO usa el Bearer legado y comprueba la titularidad antes de resolver la cobertura con PostGIS.
+         */
         post: operations["checkCoverage"];
         delete?: never;
         options?: never;
@@ -492,6 +515,31 @@ export interface components {
             restaurantId: components["schemas"]["ExistingId"];
             roles: ("RESTAURANT_ADMIN" | "KITCHEN" | "DISPATCHER" | "SUPPORT")[];
             permissions: components["schemas"]["Permission"][];
+        };
+        AddressVerificationRequest: {
+            /** @enum {string} */
+            fixture: "INSIDE" | "EDGE" | "OUTSIDE" | "AMBIGUOUS" | "NO_ROUTE" | "PROVIDER_UNAVAILABLE";
+        };
+        VerifiedAddress: {
+            addressId: components["schemas"]["Uuid"];
+            street: string;
+            city: string;
+            postalCode: string;
+            instructions: string;
+            routeEstimate: {
+                minimumMinutes: number;
+                maximumMinutes: number;
+            };
+        };
+        AddressVerificationProblem: components["schemas"]["Problem"] & {
+            /** @enum {string} */
+            code?: "geo.address-ambiguous" | "geo.geocoder-unavailable" | "geo.route-unavailable";
+            /** @description Si hay ambigüedad, vuelve a verificar con la fixture del candidato elegido. */
+            candidates?: {
+                /** @enum {string} */
+                fixture: "INSIDE" | "EDGE";
+                street: string;
+            }[];
         };
         CoverageRequest: {
             restaurantId: components["schemas"]["ExistingId"];
@@ -986,6 +1034,42 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    verifyAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddressVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Dirección sintética verificada con rango de ruta simulado en minutos. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifiedAddress"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description Destino ambiguo, geocodificación o ruta no disponible. No se asigna un ID de dirección. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AddressVerificationProblem"];
+                };
+            };
+        };
+    };
     checkCoverage: {
         parameters: {
             query?: never;
@@ -1008,6 +1092,7 @@ export interface operations {
                     "application/json": components["schemas"]["Coverage"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

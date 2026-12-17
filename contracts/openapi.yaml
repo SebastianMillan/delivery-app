@@ -140,10 +140,41 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/addresses:
+    post:
+      operationId: verifyAddress
+      summary: Verificar un destino sintético para el cliente autenticado
+      description: Solo en el sandbox GEO. Una rectificación satisfactoria devuelve un nuevo ID; no modifica direcciones verificadas anteriormente.
+      security:
+        - legacyBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddressVerificationRequest'}
+      responses:
+        '201':
+          description: Dirección sintética verificada con rango de ruta simulado en minutos.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VerifiedAddress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422':
+          description: Destino ambiguo, geocodificación o ruta no disponible. No se asigna un ID de dirección.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/AddressVerificationProblem'}
   /api/v1/coverage/checks:
     post:
       operationId: checkCoverage
       summary: Consultar si una sede sirve una dirección verificada del cliente
+      description: El sandbox GEO usa el Bearer legado y comprueba la titularidad antes de resolver la cobertura con PostGIS.
+      security:
+        - webSession: []
+        - mobileBearer: []
+        - legacyBearer: []
       requestBody:
         required: true
         content:
@@ -155,6 +186,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Coverage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -644,6 +676,48 @@ components:
           uniqueItems: true
           items: {type: string, enum: [RESTAURANT_ADMIN, KITCHEN, DISPATCHER, SUPPORT]}
         permissions: *permissionList
+    AddressVerificationRequest:
+      type: object
+      additionalProperties: false
+      required: [fixture]
+      properties:
+        fixture:
+          type: string
+          enum: [INSIDE, EDGE, OUTSIDE, AMBIGUOUS, NO_ROUTE, PROVIDER_UNAVAILABLE]
+    VerifiedAddress:
+      type: object
+      additionalProperties: false
+      required: [addressId, street, city, postalCode, instructions, routeEstimate]
+      properties:
+        addressId: {$ref: '#/components/schemas/Uuid'}
+        street: {type: string}
+        city: {type: string}
+        postalCode: {type: string, pattern: '^[0-9]{5}$'}
+        instructions: {type: string}
+        routeEstimate:
+          type: object
+          additionalProperties: false
+          required: [minimumMinutes, maximumMinutes]
+          properties:
+            minimumMinutes: {type: integer, minimum: 1}
+            maximumMinutes: {type: integer, minimum: 1}
+    AddressVerificationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          properties:
+            code: {type: string, enum: [geo.address-ambiguous, geo.geocoder-unavailable, geo.route-unavailable]}
+            candidates:
+              description: Si hay ambigüedad, vuelve a verificar con la fixture del candidato elegido.
+              type: array
+              minItems: 2
+              items:
+                type: object
+                additionalProperties: false
+                required: [fixture, street]
+                properties:
+                  fixture: {type: string, enum: [INSIDE, EDGE]}
+                  street: {type: string}
     CoverageRequest:
       type: object
       additionalProperties: false

@@ -54,8 +54,61 @@
     "response": {
       "status": 200,
       "body": {
-        "page": 0, "size": 20, "hasNext": false,
-        "items": [{"productId": "302", "name": "Tortilla de la casa", "categoryId": "305", "active": true, "status": "SOLD_OUT", "allergens": ["Huevo"]}]
+         "page": 0, "size": 20, "hasNext": false,
+         "items": [{"productId": "302", "name": "Tortilla de la casa", "categoryId": "305", "active": true, "status": "SOLD_OUT", "allergens": ["Huevo"]}]
+      }
+    }
+  },
+  {
+    "name": "address-verified",
+    "actor": "client",
+    "operationId": "verifyAddress",
+    "body": {"fixture": "INSIDE"},
+    "response": {
+      "status": 201,
+      "body": {
+        "addressId": "00000000-0000-4000-8000-000000000001",
+        "street": "Calle de Prueba 1",
+        "city": "Ciudad de Prueba",
+        "postalCode": "00000",
+        "instructions": "Acceso ficticio por el portal principal.",
+        "routeEstimate": {"minimumMinutes": 8, "maximumMinutes": 12}
+      }
+    }
+  },
+  {
+    "name": "address-ambiguous",
+    "actor": "client",
+    "operationId": "verifyAddress",
+    "body": {"fixture": "AMBIGUOUS"},
+    "response": {
+      "status": 422,
+      "body": {
+        "type": "urn:luxury:problem:geo:address-ambiguous",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "code": "geo.address-ambiguous",
+        "traceId": "00000000000040008000000000000001",
+        "candidates": [
+          {"fixture": "INSIDE", "street": "Calle de Prueba 1"},
+          {"fixture": "EDGE", "street": "Calle de Prueba 2"}
+        ]
+      }
+    }
+  },
+  {
+    "name": "address-no-route",
+    "actor": "client",
+    "operationId": "verifyAddress",
+    "body": {"fixture": "NO_ROUTE"},
+    "response": {
+      "status": 422,
+      "body": {
+        "type": "urn:luxury:problem:geo:route-unavailable",
+        "title": "Unprocessable Content",
+        "status": 422,
+        "code": "geo.route-unavailable",
+        "traceId": "00000000000040008000000000000002"
       }
     }
   },

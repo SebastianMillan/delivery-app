@@ -1,8 +1,6 @@
 package com.deliverysl.luxurydelivery.security;
 
-import com.deliverysl.luxurydelivery.catalog.controller.CatalogManagementController;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtTokenException;
-import com.deliverysl.luxurydelivery.user.controller.MeController;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -27,8 +25,7 @@ public class JwtAuthenticationEntryPoint implements AuthenticationEntryPoint {
                          HttpServletResponse response,
                          AuthenticationException authException) throws IOException {
 
-        String path = request.getRequestURI().substring(request.getContextPath().length());
-        if (path.equals(MeController.PATH) || CatalogManagementController.matchesPath(path)) {
+        if (request.getRequestURI().startsWith(request.getContextPath() + "/api/v1/")) {
             resolver.resolveException(request, response, null, new JwtTokenException("Session is no longer active"));
             return;
         }
