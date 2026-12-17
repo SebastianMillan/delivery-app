@@ -42,3 +42,19 @@ Los pedidos usan la API heredada y la comprobación de identidad usa
 `/api/v1/me`. Para el piloto se ejecuta además el
 [guion de aceptación móvil](mobile-acceptance.md) con proveedores de prueba
 y dispositivos Android e iOS.
+
+## Probar la bandeja de cocina v1
+
+Con el backend `demo` en `127.0.0.1:8080`, ejecuta desde
+`luxurydelivery-frontend/`:
+
+```bash
+npm start -- --configuration operations-kitchen
+```
+
+En la app cliente, confirma un pedido simulado de Bruma de Luna con
+`demo.catalogo`. Abre [la bandeja de cocina](http://localhost:4200/operations/kitchen)
+con `demo.cocina`: selecciona el pedido, acéptalo y márcalo listo. Para comprobar
+el rechazo, crea otro pedido e indica el motivo al rechazarlo. Si dos sesiones
+editan la misma versión, la segunda debe recargar el detalle antes de actuar.
+La demo con mocks se inicia aparte con `npm start -- --configuration operations-demo`.
