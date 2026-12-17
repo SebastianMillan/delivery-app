@@ -47,7 +47,8 @@ jobs:
           DB_PASSWORD: local-ci-fixture-only
         run: >-
           ./mvnw -B -ntp -Dpostgres.tests=true -Dcat02.postgres.tests=true
-          -Dgeo01.postgres.tests=true -Dord01.postgres.tests=true -Dpay02.postgres.tests=true clean verify
+          -Dgeo01.postgres.tests=true -Dord01.postgres.tests=true -Dpay02.postgres.tests=true
+          -Ddsp01.postgres.tests=true clean verify
 
   node:
     name: ${{ matrix.module }}
