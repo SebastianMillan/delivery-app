@@ -61,12 +61,19 @@ CUSTOMER_API_PROXY_TARGET=http://127.0.0.1:8080 npm start -- --configuration che
 3. Pulsa **Iniciar intento** dos veces. Verás un único identificador con **Pago pendiente de
    verificación**. Cierra y vuelve a abrir la ruta en el mismo navegador y con la misma cuenta:
    la app reconsulta el intento. Si se perdió la respuesta del POST, **Recuperar intento** vuelve
-   a enviar el mismo cuerpo y la misma clave. El almacenamiento local conserva una recuperación
+   a enviar el mismo cuerpo y la misma clave. El almacenamiento local conserva un intento activo
    por cuenta y API; no incluye datos de dirección, credenciales ni enlaces de pago.
 4. Sin proveedor, tras el límite de pago pulsa **Consultar estado** para ver que el intento
    caducó. La pantalla solo confirma un pedido si el GET devuelve `COMPLETED` con `orderId`.
    Abandonar o cancelar en el navegador no cambia el estado por sí solo: v1 no expone una
    cancelación del intento. La apertura de Checkout alojado, SCA y retorno nativo quedan pendientes.
+
+Si la API devuelve un cargo fuera de plazo, cambia la cesta y pulsa **Revisar cesta para otra
+compra**. La app conserva el cargo en **Reembolsos por pagos fuera de plazo**, donde puedes
+reconsultarlo incluso mientras recuperas un intento nuevo. Esta sección solo muestra cargos
+tardíos guardados en ese navegador para la cuenta y API actuales. Las referencias guardadas antes
+de añadir la revisión solo contienen el ID: en esos casos, la API impide repetir la misma
+revisión con `checkout.revision-in-use`.
 
 Comprueba los tres builds y las pruebas Angular sin conectar Stripe:
 

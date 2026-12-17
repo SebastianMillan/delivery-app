@@ -28,8 +28,11 @@ import {
   VerifiedAddress,
 } from './checkout-v1.api';
 
-type SavedAttempt = { checkoutId: string } | CheckoutStart;
+type KnownAttempt = { checkoutId: string; cartRevision?: string };
+type SavedAttempt = KnownAttempt | CheckoutStart;
+type LateCheckout = Extract<Checkout, { status: 'CLOSED_UNFULFILLED' }>;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const CHANGE_CART = 'Cambia la cesta antes de preparar otra compra.';
 
 const REQUOTE = new Set([
   'cart.changed',
@@ -84,11 +87,23 @@ export class CheckoutV1Page {
   protected readonly previousTotal = signal<Quote['totals'] | null>(null);
   protected readonly savedAttempt = signal<SavedAttempt | null>(null);
   protected readonly checkout = signal<Checkout | null>(null);
+  protected readonly lateCharges = signal<KnownAttempt[]>([]);
+  protected readonly checkedRefund = signal<LateCheckout | null>(null);
+  protected readonly refundLabels: Record<LateCheckout['refundStatus'], string> = {
+    REFUND_PENDING: 'Reembolso pendiente.',
+    REFUNDED: 'Reembolso confirmado.',
+    REFUND_FAILED: 'El reembolso falló. Contacta con soporte.',
+  };
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly canStartAgain = computed(() => {
     const status = this.checkout()?.status;
-    return status === 'EXPIRED' || status === 'FAILED' || status === 'COMPLETED';
+    return (
+      status === 'EXPIRED' ||
+      status === 'FAILED' ||
+      status === 'COMPLETED' ||
+      status === 'CLOSED_UNFULFILLED'
+    );
   });
 
   ionViewWillEnter() {
@@ -103,6 +118,8 @@ export class CheckoutV1Page {
       this.previousTotal.set(null);
       this.savedAttempt.set(null);
       this.checkout.set(null);
+      this.lateCharges.set([]);
+      this.checkedRefund.set(null);
       this.busy.set(false);
       this.accountRevision.set(this.session.access.revision);
     }
@@ -150,6 +167,10 @@ export class CheckoutV1Page {
       this.cart.set(cart);
       if (!cart.revision || !cart.items.length || cart.items.some((item) => !item.available))
         return;
+      if (this.hasLateCharge(cart.revision)) {
+        this.error.set(CHANGE_CART);
+        return;
+      }
 
       const address = await this.read(this.api.verify(fixture), revision);
       this.address.set(address);
@@ -179,6 +200,11 @@ export class CheckoutV1Page {
       if (saved) {
         this.savedAttempt.set(saved);
         if ('checkoutId' in saved) await this.getCheckout(saved.checkoutId, revision);
+        return;
+      }
+      if (this.hasLateCharge(quote.cartRevision)) {
+        this.quote.set(null);
+        this.error.set(CHANGE_CART);
         return;
       }
       const pending = {
@@ -212,24 +238,45 @@ export class CheckoutV1Page {
   }
 
   protected startAgain() {
-    if (!this.canStartAgain()) return;
+    const checkout = this.checkout();
+    if (!checkout || !this.canStartAgain()) return;
     return this.run(async (revision) => {
+      const cart = await this.readCart(revision);
       const saved = this.readSavedAttempt();
-      if (saved && (!('checkoutId' in saved) || saved.checkoutId !== this.checkout()?.checkoutId)) {
+      if (!saved || !('checkoutId' in saved) || saved.checkoutId !== checkout.checkoutId) {
         this.checkout.set(null);
         this.savedAttempt.set(saved);
-        if ('checkoutId' in saved) await this.getCheckout(saved.checkoutId, revision);
+        if (saved && 'checkoutId' in saved) await this.getCheckout(saved.checkoutId, revision);
+        if (!saved) this.cart.set(cart);
         return;
       }
-      this.save(null);
+      const lateCharge = checkout.status === 'CLOSED_UNFULFILLED' ? saved : undefined;
+      if (
+        lateCharge &&
+        (!cart.revision ||
+          cart.revision === lateCharge.cartRevision ||
+          this.hasLateCharge(cart.revision))
+      ) {
+        this.error.set(CHANGE_CART);
+        return;
+      }
+      this.save(null, lateCharge);
       this.checkout.set(null);
       this.quote.set(null);
       this.address.set(null);
       this.lastQuote = null;
-      this.cart.set(null);
-      this.cart.set(await this.readCart(revision));
+      this.cart.set(cart);
       this.focusStep();
     }, 'No se pudo preparar otra compra. Vuelve a intentarlo.');
+  }
+
+  protected consultRefund(checkoutId: string) {
+    return this.run(async (revision) => {
+      this.checkedRefund.set(null);
+      const checkout = await this.read(this.api.checkout(checkoutId), revision);
+      if (checkout.status !== 'CLOSED_UNFULFILLED') throw new Error('Cargo tardío no disponible.');
+      this.checkedRefund.set(checkout);
+    }, 'No se pudo consultar el reembolso. Vuelve a intentarlo.');
   }
 
   private async send(pending: CheckoutStart, revision: number) {
@@ -244,7 +291,7 @@ export class CheckoutV1Page {
       }
       throw error;
     }
-    this.save({ checkoutId: checkout.checkoutId });
+    this.save({ checkoutId: checkout.checkoutId, cartRevision: pending.request.cartRevision });
     await this.getCheckout(checkout.checkoutId, revision);
   }
 
@@ -263,28 +310,59 @@ export class CheckoutV1Page {
   }
 
   private readSavedAttempt(): SavedAttempt | null {
+    const { attempt, lateCharges } = this.readJournal();
+    this.lateCharges.set(lateCharges);
+    return attempt;
+  }
+
+  private hasLateCharge(cartRevision: string) {
+    return this.readJournal().lateCharges.some((attempt) => attempt.cartRevision === cartRevision);
+  }
+
+  private readJournal(): { attempt: SavedAttempt | null; lateCharges: KnownAttempt[] } {
     const stored = this.storage().getItem(this.storageKey);
-    if (stored === null) return null;
-    const attempt = JSON.parse(stored) as Partial<CheckoutStart & { checkoutId: string }> | null;
-    if (isUuid(attempt?.checkoutId)) return { checkoutId: attempt.checkoutId };
+    if (stored === null) return { attempt: null, lateCharges: [] };
+    const entry = JSON.parse(stored) as
+      | (Partial<CheckoutStart & KnownAttempt> & {
+          lateCharges?: KnownAttempt[];
+        })
+      | null;
+    const lateCharges = entry?.lateCharges ?? [];
+    if (!Array.isArray(lateCharges) || !lateCharges.every(isKnownAttempt)) {
+      throw new Error('Los cargos guardados no son válidos.');
+    }
+    if (isKnownAttempt(entry)) {
+      const { checkoutId, cartRevision } = entry;
+      return { attempt: { checkoutId, cartRevision }, lateCharges };
+    }
     if (
-      isUuid(attempt?.key) &&
-      isUuid(attempt.request?.quoteId) &&
-      isUuid(attempt.request.cartRevision)
+      isUuid(entry?.key) &&
+      isUuid(entry.request?.quoteId) &&
+      isUuid(entry.request.cartRevision)
     ) {
-      return { key: attempt.key, request: attempt.request };
+      return { attempt: { key: entry.key, request: entry.request }, lateCharges };
+    }
+    if (lateCharges.length && !entry?.checkoutId && !entry?.key && !entry?.request) {
+      return { attempt: null, lateCharges };
     }
     throw new Error('El intento guardado no es válido.');
   }
 
-  private save(attempt: SavedAttempt | null) {
+  private save(attempt: SavedAttempt | null, lateCharge?: KnownAttempt) {
     const storage = this.storage();
-    if (attempt) {
+    const { lateCharges } = this.readJournal();
+    if (lateCharge && !lateCharges.some(({ checkoutId }) => checkoutId === lateCharge.checkoutId)) {
+      lateCharges.push(lateCharge);
+    }
+    if (lateCharges.length) {
+      storage.setItem(this.storageKey, JSON.stringify({ ...attempt, lateCharges }));
+    } else if (attempt) {
       storage.setItem(this.storageKey, JSON.stringify(attempt));
     } else {
       storage.removeItem(this.storageKey);
     }
     this.savedAttempt.set(attempt);
+    this.lateCharges.set(lateCharges);
   }
 
   private storage(): Storage {
@@ -294,7 +372,9 @@ export class CheckoutV1Page {
   }
 
   private focusStep() {
-    afterNextRender(() => this.stepHeading()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(() => (this.stepHeading() ?? this.heading()).nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   private async run(action: (revision: number) => Promise<void>, fallback: string) {
@@ -310,7 +390,7 @@ export class CheckoutV1Page {
         if (code === 'geo.address-ambiguous') this.candidates.set(candidates ?? []);
         this.error.set(
           code === 'checkout.revision-in-use'
-            ? 'Ya existe un intento para esta cesta. Consúltalo en el navegador donde lo iniciaste.'
+            ? 'Ya existe un intento para esta revisión. Consulta el intento existente o cambia la cesta.'
             : code && typeof detail === 'string'
               ? detail
               : fallback,
@@ -324,4 +404,12 @@ export class CheckoutV1Page {
 
 function isUuid(value: unknown): value is string {
   return typeof value === 'string' && uuid.test(value);
+}
+
+function isKnownAttempt(value: unknown): value is KnownAttempt {
+  const attempt = value as Partial<KnownAttempt> | null;
+  return (
+    isUuid(attempt?.checkoutId) &&
+    (attempt.cartRevision === undefined || isUuid(attempt.cartRevision))
+  );
 }

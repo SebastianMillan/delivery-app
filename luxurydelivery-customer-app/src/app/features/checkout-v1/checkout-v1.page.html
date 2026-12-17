@@ -52,17 +52,7 @@
                 }
                 @case ('CLOSED_UNFULFILLED') {
                   <p>Pago recibido fuera de plazo. No se creó ningún pedido.</p>
-                  @switch (attempt.refundStatus) {
-                    @case ('REFUND_PENDING') {
-                      <p>Reembolso pendiente.</p>
-                    }
-                    @case ('REFUNDED') {
-                      <p>Reembolso confirmado.</p>
-                    }
-                    @case ('REFUND_FAILED') {
-                      <p>El reembolso falló. Contacta con soporte.</p>
-                    }
-                  }
+                  <p>{{ refundLabels[attempt.refundStatus] }}</p>
                 }
               }
             } @else if ('checkoutId' in saved) {
@@ -172,6 +162,33 @@
         </section>
       } @else if (!busy()) {
         <button type="button" class="shop-primary" (click)="open()">Reintentar</button>
+      }
+
+      @if (lateCharges().length) {
+        <section class="mt-4 grid gap-2 rounded-2xl border border-line bg-panel p-4 sm:p-6">
+          <h2 class="font-display text-xl">Reembolsos por pagos fuera de plazo</h2>
+          <ul class="grid gap-2" role="list">
+            @for (charge of lateCharges(); track charge.checkoutId) {
+              <li>
+                <button
+                  type="button"
+                  class="shop-link flex-wrap wrap-anywhere"
+                  [disabled]="busy()"
+                  (click)="consultRefund(charge.checkoutId)"
+                >
+                  Consultar reembolso {{ charge.checkoutId }}
+                </button>
+                <div role="status">
+                  @if (checkedRefund(); as refund) {
+                    @if (refund.checkoutId === charge.checkoutId) {
+                      <p>{{ refundLabels[refund.refundStatus] }}</p>
+                    }
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
       }
     } @else {
       <p>Inicia sesión con una cuenta de cliente de pruebas para continuar.</p>

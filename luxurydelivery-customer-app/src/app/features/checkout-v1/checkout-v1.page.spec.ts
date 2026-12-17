@@ -118,9 +118,9 @@ describe('checkout v1 por HTTP', () => {
     await render();
   }
 
-  async function verify(fixtureName: string, action: string) {
+  async function verify(fixtureName: string, action: string, basket = cart) {
     button(action).click();
-    request('GET', `${base}/cart`).flush(cart);
+    request('GET', `${base}/cart`).flush(basket);
     await render();
     const verification = request('POST', `${api}/addresses`);
     expect(verification.request.body).toEqual({ fixture: fixtureName });
@@ -131,16 +131,20 @@ describe('checkout v1 por HTTP', () => {
     action = 'Verificar y cotizar',
     fixtureName = 'INSIDE',
     response = quote,
+    basket = cart,
   ) {
-    (await verify(fixtureName, action)).flush(address, { status: 201, statusText: 'Created' });
+    (await verify(fixtureName, action, basket)).flush(address, {
+      status: 201,
+      statusText: 'Created',
+    });
     await render();
     const quotation = request('POST', `${api}/quotes`);
     expect(quotation.request.body).toEqual({
       addressId: address.addressId,
-      cartRevision: cart.revision,
+      cartRevision: basket.revision,
     });
     quotation.flush(
-      { ...response, cartRevision: cart.revision },
+      { ...response, cartRevision: basket.revision },
       { status: 201, statusText: 'Created' },
     );
     await render();
@@ -178,6 +182,7 @@ describe('checkout v1 por HTTP', () => {
     await render();
     expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
       checkoutId: pending.checkoutId,
+      cartRevision: cart.revision,
     });
     expect(page.textContent).toContain('Pago pendiente de verificación');
     expect(page.querySelector(`a[href="${pending.paymentUrl}"]`)).toBeNull();
@@ -218,6 +223,85 @@ describe('checkout v1 por HTTP', () => {
     await render();
     expect(page.textContent).toContain(message);
     expect(page.textContent).not.toContain('Pedido #');
+  });
+
+  it('conserva el reembolso pendiente y solo prepara otra compra para otra revisión', async () => {
+    const late = body<Extract<Checkout, { status: 'CLOSED_UNFULFILLED' }>>('checkout-late-charge');
+    const lateUrl = `${api}/checkouts/${late.checkoutId}`;
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ checkoutId: late.checkoutId, cartRevision: cart.revision }),
+    );
+    await enter();
+    request('GET', lateUrl).flush(late);
+    await render();
+    expect(page.textContent).toContain('Reembolso pendiente');
+
+    button('Revisar cesta para otra compra').click();
+    request('GET', `${base}/cart`).flush(cart);
+    await render();
+    expect(page.textContent).toContain('Cambia la cesta');
+    expect(page.textContent).toContain('Reembolso pendiente');
+    expect(page.textContent).not.toContain('Verificar y cotizar');
+    http.expectNone({ method: 'POST', url: `${api}/checkouts` });
+
+    const newCart = { ...cart, revision: 'd0855e97-ce69-4d97-bab5-2fa120afde14' };
+    button('Revisar cesta para otra compra').click();
+    request('GET', `${base}/cart`).flush(newCart);
+    await render();
+    await showQuote('Verificar y cotizar', 'INSIDE', quote, newCart);
+    button('Iniciar intento').click();
+    const start = request('POST', `${api}/checkouts`);
+    const key = start.request.headers.get('Idempotency-Key');
+    expect(start.request.body).toEqual({ quoteId: quote.quoteId, cartRevision: newCart.revision });
+    start.error(new ProgressEvent('network-error'));
+    await render();
+
+    fixture.destroy();
+    await enter();
+    button(`Consultar reembolso ${late.checkoutId}`).click();
+    request('GET', lateUrl).flush({ ...late, refundStatus: 'REFUNDED' });
+    await render();
+    expect(page.textContent).toContain('Reembolso confirmado');
+    button('Recuperar intento').click();
+    const retry = request('POST', `${api}/checkouts`);
+    expect(retry.request.headers.get('Idempotency-Key')).toBe(key);
+    expect(retry.request.body).toEqual(start.request.body);
+    retry.flush(pending);
+    await render();
+    request('GET', attemptUrl).flush(pending);
+    await render();
+    expect(page.textContent).toContain('Pago pendiente de verificación');
+  });
+
+  it('conserva un cargo guardado sin revisión cuando la API bloquea repetir la cesta', async () => {
+    const late = body<Extract<Checkout, { status: 'CLOSED_UNFULFILLED' }>>('checkout-late-charge');
+    const lateUrl = `${api}/checkouts/${late.checkoutId}`;
+    localStorage.setItem(storageKey, JSON.stringify({ checkoutId: late.checkoutId }));
+    await enter();
+    request('GET', lateUrl).flush(late);
+    await render();
+    button('Revisar cesta para otra compra').click();
+    request('GET', `${base}/cart`).flush(cart);
+    await render();
+    await showQuote();
+    button('Iniciar intento').click();
+    request('POST', `${api}/checkouts`).flush(
+      { code: 'checkout.revision-in-use' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await render();
+    expect(page.textContent).toContain('Ya existe un intento para esta revisión');
+    expect(page.textContent).not.toContain('Recuperar intento');
+
+    fixture.destroy();
+    await enter();
+    request('GET', `${base}/cart`).flush(cart);
+    await render();
+    button(`Consultar reembolso ${late.checkoutId}`).click();
+    request('GET', lateUrl).flush(late);
+    await render();
+    expect(page.textContent).toContain('Reembolso pendiente');
   });
 
   it('mantiene el intento de la primera cuenta fuera de la segunda y no confirma un 404', async () => {
