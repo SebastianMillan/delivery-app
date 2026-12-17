@@ -1,0 +1,222 @@
+<ion-content role="presentation">
+  <main class="page-insets mx-auto max-w-xl">
+    <header class="pb-6">
+      <a class="shop-link -ml-2" routerLink="/">‹ Explorar</a>
+      <p class="mt-4 text-sm font-semibold text-gold">Demostración local</p>
+      <h1 #heading tabindex="-1" class="my-2 font-display text-3xl text-balance">
+        Compra de prueba
+      </h1>
+      <p class="text-muted">Esta compra usa datos ficticios. No se realizará ningún cargo.</p>
+    </header>
+
+    @if (storageError(); as error) {
+      <p class="mb-4 rounded-xl border border-line bg-panel p-4 text-rose-300" role="alert">
+        {{ error }}
+      </p>
+    }
+
+    @if (checkout(); as attempt) {
+      <section class="grid gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <h2 #paymentHeading tabindex="-1" class="font-display text-2xl">Estado del pago</h2>
+        <div class="grid gap-2 border-y border-line py-4" role="status" aria-atomic="true">
+          @switch (attempt.status) {
+            @case ('PENDING_PAYMENT') {
+              <p class="font-semibold text-gold">Pago pendiente de verificación</p>
+              <p>
+                El pedido aún no está confirmado. Puedes recargar y consultar este mismo intento sin
+                volver a iniciar el pago.
+              </p>
+              <p class="text-sm text-muted">
+                Límite para completar el pago:
+                <time [attr.datetime]="attempt.payBy">{{ time(attempt.payBy) }}</time> (Sevilla).
+              </p>
+            }
+            @case ('COMPLETED') {
+              <p class="font-semibold text-gold">Pago verificado</p>
+              <p>Pedido #{{ attempt.orderId }} confirmado.</p>
+            }
+            @case ('CLOSED_UNFULFILLED') {
+              <p class="font-semibold text-gold">Pago recibido fuera de plazo</p>
+              <p>No se creó ningún pedido.</p>
+              @switch (attempt.refundStatus) {
+                @case ('REFUND_PENDING') {
+                  <p>Reembolso pendiente.</p>
+                }
+                @case ('REFUNDED') {
+                  <p>Reembolso confirmado.</p>
+                }
+                @case ('REFUND_FAILED') {
+                  <p>No se pudo completar el reembolso. Contacta con soporte.</p>
+                }
+              }
+            }
+            @case ('EXPIRED') {
+              <p>El intento caducó sin pago confirmado.</p>
+            }
+            @case ('FAILED') {
+              <p>El pago falló. No se creó ningún pedido.</p>
+            }
+          }
+        </div>
+        <p class="text-sm text-muted">
+          Intento: <span class="wrap-anywhere">{{ attempt.checkoutId }}</span>
+        </p>
+        <button type="button" class="shop-primary" (click)="consult()">Consultar estado</button>
+      </section>
+    } @else if (storageError()) {
+      <button type="button" class="shop-primary w-full" (click)="consult()">
+        Consultar estado
+      </button>
+    } @else {
+      <section class="grid gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-6">
+        <h2 #reviewHeading tabindex="-1" class="font-display text-2xl">Revisa tu cotización</h2>
+        <ul class="grid gap-2 text-sm" role="list">
+          @for (item of items; track item.productId) {
+            <li>{{ item.quantity }} × {{ item.name }}</li>
+          }
+        </ul>
+        <div class="border-t border-line pt-4">
+          <h3 class="font-semibold">Entrega</h3>
+          <p>{{ address.line }}, {{ address.postalCode }} {{ address.locality }}</p>
+          @if (quote(); as current) {
+            <p class="mt-1 text-muted">
+              Estimada entre las
+              <time [attr.datetime]="current.window.startsAt">{{
+                time(current.window.startsAt)
+              }}</time>
+              y las
+              <time [attr.datetime]="current.window.endsAt">{{
+                time(current.window.endsAt)
+              }}</time>.
+            </p>
+          }
+        </div>
+
+        @if (quote(); as current) {
+          @let totals = current.totals;
+          <dl class="grid gap-2 border-y border-line py-4 text-sm tabular-nums">
+            <div class="flex justify-between gap-3">
+              <dt>Subtotal</dt>
+              <dd>{{ totals.subtotalMinor / 100 | currency: totals.currency }}</dd>
+            </div>
+            <div class="flex justify-between gap-3">
+              <dt>Envío</dt>
+              <dd>{{ totals.deliveryFeeMinor / 100 | currency: totals.currency }}</dd>
+            </div>
+            <div class="flex justify-between gap-3 text-muted">
+              <dt>Impuestos incluidos</dt>
+              <dd>{{ totals.taxIncludedMinor / 100 | currency: totals.currency }}</dd>
+            </div>
+            <div class="flex items-baseline justify-between gap-3 font-semibold text-gold">
+              <dt class="text-base">Total</dt>
+              <dd class="font-display text-3xl">
+                {{ totals.totalMinor / 100 | currency: totals.currency }}
+              </dd>
+            </div>
+          </dl>
+          <p class="text-sm text-muted">
+            Cotización válida hasta las
+            <time [attr.datetime]="current.expiresAt">{{ time(current.expiresAt) }}</time>
+            (Sevilla).
+          </p>
+        }
+
+        <div role="status" aria-atomic="true">
+          @if (coverageMessage()) {
+            <p class="rounded-xl bg-rail p-3">
+              <strong>{{ coverageMessage() }}.</strong> Conservamos tu cesta.
+            </p>
+          } @else if (previousTotal(); as previous) {
+            @if (quote(); as current) {
+              <p class="rounded-xl bg-rail p-3">
+                <strong>Ha cambiado el total.</strong>
+                Antes {{ previous.totalMinor / 100 | currency: previous.currency }}; ahora
+                {{ current.totals.totalMinor / 100 | currency: current.totals.currency }}. Revisa la
+                nueva tarifa antes de continuar.
+              </p>
+            }
+          }
+        </div>
+
+        @if (quote(); as current) {
+          @if (previousTotal()) {
+            <label class="flex min-h-11 items-center gap-3">
+              <input
+                #accepts
+                type="checkbox"
+                class="size-5 accent-gold"
+                [checked]="acceptsNewTotal()"
+                (change)="acceptsNewTotal.set(accepts.checked)"
+              />
+              Acepto el nuevo total
+            </label>
+          }
+          <button
+            type="button"
+            class="shop-primary"
+            [disabled]="!!previousTotal() && !acceptsNewTotal()"
+            (click)="continueToPayment()"
+          >
+            Continuar al pago simulado ·
+            {{ current.totals.totalMinor / 100 | currency: current.totals.currency }}
+          </button>
+        } @else {
+          <button type="button" class="shop-primary" (click)="reviewQuote()">
+            Volver a consultar cobertura
+          </button>
+        }
+      </section>
+    }
+
+    <details class="mt-6 rounded-xl border border-line px-4">
+      <summary class="min-h-11 cursor-pointer py-3 text-sm font-semibold text-gold">
+        Controles de la demo
+      </summary>
+      <div class="grid gap-3 border-t border-line pb-4 pt-3">
+        @if (checkout(); as attempt) {
+          @if (attempt.status === 'PENDING_PAYMENT') {
+            <button
+              type="button"
+              class="shop-link justify-start"
+              (click)="simulateCapture(attempt.checkoutId)"
+            >
+              Simular confirmación del proveedor
+            </button>
+            <p class="text-sm text-muted" role="status">
+              @if (captureSimulated()) {
+                Resultado simulado disponible. Consulta el estado o recarga para verlo.
+              } @else {
+                Este control cambia el resultado en el proveedor simulado.
+              }
+            </p>
+          } @else {
+            <p class="text-sm text-muted">
+              Para probar otro escenario, abre la demo en una pestaña nueva.
+            </p>
+          }
+        } @else {
+          <label for="checkout-condition" class="text-sm font-semibold">Próxima comprobación</label>
+          <select
+            #condition
+            id="checkout-condition"
+            class="shop-input"
+            (change)="changeCondition(condition.value)"
+          >
+            <option value="normal">Tarifa y cobertura originales</option>
+            <option value="higher-fee">Sube la tarifa de envío</option>
+            <option value="outside">La dirección queda fuera de cobertura</option>
+          </select>
+          <label class="flex min-h-11 items-center gap-3 text-sm">
+            <input
+              #late
+              type="checkbox"
+              class="size-5 accent-gold"
+              (change)="latePayment.set(late.checked)"
+            />
+            Simular un pago confirmado fuera de plazo
+          </label>
+        }
+      </div>
+    </details>
+  </main>
+</ion-content>

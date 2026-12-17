@@ -18,6 +18,28 @@ Para probar la compra usa la cuenta `demo.catalogo` de la [guía principal](../r
 
 El proxy de desarrollo envía `/api` a `127.0.0.1:8080`; si el backend escucha en otro puerto, arranca la app con `CUSTOMER_API_PROXY_TARGET=http://127.0.0.1:18080 npm start`.
 
+## Probar la nueva compra con fixtures (`CLI-02`)
+
+Desde este módulo, ejecuta `npm start -- --configuration checkout-mock` y abre
+[localhost:4300/demo/compra](http://localhost:4300/demo/compra). El recorrido usa
+[BASE-03](../contracts/README.md) y funciona sin iniciar sesión ni conectar un proveedor de pago.
+La ruta solo se incluye al activar esta configuración.
+
+1. Revisa el desglose de **24,30 €** y la ventana de entrega. En **Controles de la demo**, elige
+   **La dirección queda fuera de cobertura** y pulsa **Continuar al pago simulado**. Se conserva
+   la cesta y desaparece la acción de pago. Restablece las condiciones originales y pulsa
+   **Volver a consultar cobertura**. Luego elige **Sube la tarifa de envío** y pulsa **Continuar
+   al pago simulado**. El nuevo total de **25,80 €** exige aceptación antes de iniciar el pago.
+2. Continúa al pago y recarga la misma pestaña: debe conservarse el identificador del intento en
+   **Pago pendiente de verificación**. En **Controles de la demo**, simula la confirmación del
+   proveedor y pulsa **Consultar estado**, o recarga otra vez. Verás **Pago verificado** y el pedido
+   `201`.
+3. En una pestaña nueva, marca **Simular un pago confirmado fuera de plazo** antes de continuar.
+   Tras simular la confirmación y consultar, el intento muestra **Reembolso pendiente** sin pedido.
+   No se puede iniciar otro pago desde ese intento.
+
+La integración se valida más adelante con `CLI-01`, `CAT-03`, `GEO-01` y `PAY-02`.
+
 ## Preparar Android o iOS
 
 Desde este módulo, instala con `npm ci` para usar la versión de Capacitor del lockfile. Sustituye el dominio de ejemplo por el de staging, con un certificado válido para el dispositivo. La URL puede incluir el prefijo que exponga el proxy (p. ej. `/api`); el backend actual sirve `/catalog`, `/cart` y `/auth/session` sin ese prefijo.

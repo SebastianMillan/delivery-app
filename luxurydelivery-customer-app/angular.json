@@ -48,6 +48,14 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "checkout-mock": {
+              "fileReplacements": [
+                {
+                  "replace": "src/app/features/checkout-preview/checkout-preview.routes.ts",
+                  "with": "src/app/features/checkout-preview/checkout-preview.routes.mock.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -64,6 +72,9 @@
             },
             "development": {
               "buildTarget": "luxurydelivery-customer-app:build:development"
+            },
+            "checkout-mock": {
+              "buildTarget": "luxurydelivery-customer-app:build:development,checkout-mock"
             }
           },
           "defaultConfiguration": "development"
