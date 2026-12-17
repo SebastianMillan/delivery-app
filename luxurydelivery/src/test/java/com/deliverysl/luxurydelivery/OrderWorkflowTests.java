@@ -1,6 +1,8 @@
 package com.deliverysl.luxurydelivery;
 
 import com.deliverysl.luxurydelivery.order.repository.OrderRepository;
+import com.deliverysl.luxurydelivery.user.model.AccessRole;
+import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,6 +10,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -34,6 +37,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -53,6 +57,108 @@ class OrderWorkflowTests {
 
     @Autowired
     private OrderRepository orders;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
+    private AccessScopeService access;
+
+    @Test
+    @Transactional
+    void kitchenPaginatesEligibleOrdersWithStableTiesAndOnlyExposesItsPrivateFields() throws Exception {
+        jdbc.sql("""
+                INSERT INTO orders (id, version, active, state_order, payment_status, create_date,
+                    restaurant_id, client_id, delivery_street, pickup_address, preparation_note)
+                VALUES
+                    (99001, 0, true, 'PENDING', 'AUTHORIZED', '2050-01-15T12:00:00Z', 101, 101, 'Destino A', 'Origen', 'Nota A'),
+                    (99002, 0, true, 'PENDING', 'AUTHORIZED', '2050-01-15T12:00:00Z', 101, 101, 'Destino B', 'Origen', 'Nota B'),
+                    (99003, 0, true, 'PENDING', 'NOT_TRACKED', '2050-01-15T12:01:00Z', 101, 101, 'Otro destino', 'Origen', 'Nota C')
+                """).update();
+        jdbc.sql("""
+                INSERT INTO orderline (id, active, quantity, product_name, orders_id, product_id)
+                VALUES (99001, true, 2, 'Plato congelado', 99002, 101),
+                       (99002, true, 1, 'Otro plato', 99002, 102),
+                       (99003, false, 1, 'Línea histórica retirada', 99002, 103)
+                """).update();
+
+        String kitchen = login("demo.cocina");
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, kitchen)
+                        .param("view", "KITCHEN").param("restaurantId", "101").param("state", "PENDING").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(1))
+                .andExpect(jsonPath("$.hasNext").value(true)).andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].orderId").value("99002"))
+                .andExpect(jsonPath("$.items[0].restaurantId").value("101"))
+                .andExpect(jsonPath("$.items[0].view").value("KITCHEN"))
+                .andExpect(jsonPath("$.items[0].acceptBy").value("2050-01-15T12:10:00Z"))
+                .andExpect(jsonPath("$.items[0].availableActions").isEmpty())
+                .andExpect(jsonPath("$.items[0].lines.length()").value(2))
+                .andExpect(jsonPath("$.items[0].lines[0].productId").value("101"))
+                .andExpect(jsonPath("$.items[0].lines[0].name").value("Plato congelado"))
+                .andExpect(jsonPath("$.items[0].deliveryAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].pickupAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].preparationNote").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].clientId").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].paymentStatus").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, kitchen)
+                        .param("view", "KITCHEN").param("state", "PENDING").param("page", "1").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].orderId").value("99001"));
+        mvc.perform(get("/api/v1/orders/99003").header(HttpHeaders.AUTHORIZATION, kitchen).param("view", "KITCHEN"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @Transactional
+    void operationalViewsUseEffectiveMembershipsAndHideOrdersOutsideTheirScope() throws Exception {
+        mvc.perform(get("/api/v1/orders").param("view", "KITCHEN")).andExpect(status().isUnauthorized());
+        String platformAdmin = login("demo.admin");
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, platformAdmin).param("view", "KITCHEN"))
+                .andExpect(status().isForbidden());
+
+        // The employee's legacy restaurant is 102; their explicit dispatch membership is at 101.
+        access.grantMembership(102L, 104L, 101L, AccessRole.DISPATCHER);
+        String dispatch = login("demo.cocina.cadiz");
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, dispatch)
+                        .param("view", "DISPATCH").param("state", "READY").param("restaurantId", "101"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].orderId").value("203"))
+                .andExpect(jsonPath("$.items[0].dispatchStatus").value("ASSIGNED"))
+                .andExpect(jsonPath("$.items[0].lines").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].deliveryAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.items[0].assignmentId").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/orders/202").header(HttpHeaders.AUTHORIZATION, dispatch).param("view", "DISPATCH"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dispatchStatus").value("UNASSIGNED"));
+        mvc.perform(get("/api/v1/orders/205").header(HttpHeaders.AUTHORIZATION, dispatch).param("view", "DISPATCH"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dispatchStatus").value("CLOSED"));
+        mvc.perform(get("/api/v1/orders/209").header(HttpHeaders.AUTHORIZATION, dispatch).param("view", "DISPATCH"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, dispatch)
+                        .param("view", "DISPATCH").param("restaurantId", "102"))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/orders/201").header(HttpHeaders.AUTHORIZATION, dispatch).param("view", "KITCHEN"))
+                .andExpect(status().isNotFound());
+        access.revokeMembership(102L, 104L, 101L, AccessRole.DISPATCHER);
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, dispatch).param("view", "DISPATCH"))
+                .andExpect(status().isForbidden());
+        access.grantMembership(102L, 104L, 101L, AccessRole.RESTAURANT_ADMIN);
+        mvc.perform(get("/api/v1/orders/201").header(HttpHeaders.AUTHORIZATION, dispatch).param("view", "KITCHEN"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.availableActions").isEmpty());
+    }
+
+    @Test
+    void operationalReadsValidatePageAndState() throws Exception {
+        String kitchen = login("demo.cocina");
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, kitchen)
+                        .param("view", "KITCHEN").param("page", "2").param("size", "0"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.traceId").isString());
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, kitchen)
+                        .param("view", "KITCHEN").param("state", "UNKNOWN"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/orders").header(HttpHeaders.AUTHORIZATION, kitchen)
+                        .param("view", "KITCHEN").param("page", "999").param("size", "20"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
 
     @Test
     void quotesAvailableDishesAndDeliveryForTheSignedInCustomer() throws Exception {

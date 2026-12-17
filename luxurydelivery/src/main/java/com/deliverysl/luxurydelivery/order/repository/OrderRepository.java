@@ -6,11 +6,13 @@ import com.deliverysl.luxurydelivery.utils.BaseRepository;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,4 +37,18 @@ public interface OrderRepository extends BaseRepository<Order, Long> {
             """)
     Page<Order> findVisible(boolean admin, Long clientId, Long restaurantId, Long riderId, StateOrder state,
                             boolean activeOnly, Pageable pageable);
+
+    @Query("""
+            select o from Order o
+            where o.active = true and o.restaurant.active = true and o.restaurant.id in :restaurantIds
+              and o.stateOrder in :states and (:orderId is null or o.id = :orderId)
+              and (o.stateOrder <> PENDING
+                   or (o.verifiedPayment = true and o.paymentStatus = CAPTURED)
+                   or (:simulatedPayment = true and o.verifiedPayment = false and o.paymentStatus = AUTHORIZED))
+            """)
+    Slice<Order> findOperational(Collection<Long> restaurantIds, Collection<StateOrder> states, Long orderId,
+                                 boolean simulatedPayment, Pageable pageable);
+
+    @EntityGraph(attributePaths = {"orderlineList", "orderlineList.product"})
+    List<Order> findAllByIdIn(Collection<Long> ids);
 }

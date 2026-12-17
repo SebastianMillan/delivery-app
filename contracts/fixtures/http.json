@@ -480,6 +480,36 @@
     }
   },
   {
+    "name": "dispatch-queue",
+    "actor": "dispatcher",
+    "operationId": "listOrders",
+    "parameters": {"query": {"view": "DISPATCH", "restaurantId": "101", "state": "IN_KITCHEN", "page": 0, "size": 1}},
+    "response": {
+      "status": 200,
+      "body": {"page": 0, "size": 1, "hasNext": true, "items": [{
+        "orderId": "201", "restaurantId": "101", "view": "DISPATCH", "state": "IN_KITCHEN", "version": 1,
+        "createdAt": "2030-01-15T12:03:00Z", "dispatchStatus": "UNASSIGNED", "availableActions": []
+      }]}
+    }
+  },
+  {
+    "name": "kitchen-queue-empty-page",
+    "actor": "kitchen",
+    "operationId": "listOrders",
+    "parameters": {"query": {"view": "KITCHEN", "restaurantId": "101", "state": "PENDING", "page": 1, "size": 20}},
+    "response": {"status": 200, "body": {"page": 1, "size": 20, "hasNext": false, "items": []}}
+  },
+  {
+    "name": "dispatch-queue-out-of-scope",
+    "actor": "dispatcher",
+    "operationId": "listOrders",
+    "parameters": {"query": {"view": "DISPATCH", "restaurantId": "102"}},
+    "response": {"status": 404, "body": {
+      "type": "urn:luxury:problem:order:not-found", "title": "Recurso no encontrado", "status": 404,
+      "code": "order.not-found", "traceId": "00000000000000000000000000000008"
+    }}
+  },
+  {
     "name": "dispatch-order",
     "actor": "dispatcher",
     "operationId": "getOrder",

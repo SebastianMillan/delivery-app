@@ -285,7 +285,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Consultar pedidos visibles para el actor */
+        /**
+         * Consultar pedidos visibles para el actor
+         * @description ORD-02 sirve las vistas KITCHEN y DISPATCH por membresía efectiva en sedes activas. Si no se indica restaurantId, consulta las sedes permitidas para esa vista. Por defecto cocina lista PENDING, IN_KITCHEN y READY; despacho lista IN_KITCHEN, READY y ON_DELIVERY. El filtro state selecciona un estado concreto. PENDING requiere una captura verificada o la simulación explícita. Orden descendente por createdAt e identificador. Los comandos v1 no se habilitan desde estas lecturas.
+         */
         get: operations["listOrders"];
         put?: never;
         post?: never;
@@ -304,7 +307,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Consultar detalle en la vista autorizada */
+        /**
+         * Consultar detalle en la vista autorizada
+         * @description ORD-02 sirve el detalle KITCHEN y DISPATCH en las mismas sedes autorizadas que la bandeja.
+         */
         get: operations["getOrder"];
         put?: never;
         post?: never;
@@ -1540,6 +1546,7 @@ export interface operations {
                 view: components["parameters"]["View"];
                 page?: components["parameters"]["Page"];
                 size?: components["parameters"]["Size"];
+                /** @description Sede opcional; una sede fuera del ámbito de la vista devuelve 404. */
                 restaurantId?: components["schemas"]["ExistingId"];
                 state?: components["schemas"]["OrderState"];
             };
@@ -1558,6 +1565,7 @@ export interface operations {
                     "application/json": components["schemas"]["OrderPage"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -1585,6 +1593,7 @@ export interface operations {
                     "application/json": components["schemas"]["Order"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

@@ -2,6 +2,9 @@ package com.deliverysl.luxurydelivery.order.mapper;
 
 import com.deliverysl.luxurydelivery.order.dto.OrderCart;
 import com.deliverysl.luxurydelivery.order.dto.OrderDTO;
+import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO;
+import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO.DispatchStatus;
+import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO.View;
 import com.deliverysl.luxurydelivery.order.model.Order;
 import com.deliverysl.luxurydelivery.order.model.OrderAction;
 import com.deliverysl.luxurydelivery.order.model.OrderEvent;
@@ -12,6 +15,7 @@ import com.deliverysl.luxurydelivery.user.model.UserRole;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -68,10 +72,33 @@ public class OrderMapper {
     }
 
     private OrderlineDTO line(Orderline line, boolean rider) {
-        String name = line.getProductName() != null ? line.getProductName() : line.getProduct().getName();
-        return new OrderlineDTO(line.getId(), name, line.getQuantity(), rider ? null : line.getSubtotal(), line.isActive(),
-                line.getProduct().getId(), rider ? null : line.getUnitPrice(),
+        return new OrderlineDTO(line.getId(), productName(line), line.getQuantity(),
+                rider ? null : line.getSubtotal(), line.isActive(), line.getProduct().getId(),
+                rider ? null : line.getUnitPrice(),
                 rider ? List.of() : List.copyOf(line.getAllergenNames()));
+    }
+
+    public OperationalOrderDTO.Kitchen toKitchen(Order order) {
+        var lines = order.getOrderlineList().stream().filter(Orderline::isActive)
+                .map(line -> new OperationalOrderDTO.Line(
+                        line.getProduct().getId().toString(), productName(line), line.getQuantity()))
+                .toList();
+        // Use the legacy checkout window when a historical order has no saved deadline.
+        Instant acceptBy = order.getAcceptBy() == null ? order.getCreateDate().plus(10, ChronoUnit.MINUTES)
+                : order.getAcceptBy();
+        return new OperationalOrderDTO.Kitchen(order.getId().toString(), restaurantId(order).toString(),
+                order.getStateOrder(), order.getVersion(), order.getCreateDate(), View.KITCHEN, List.of(), lines, acceptBy);
+    }
+
+    public OperationalOrderDTO.Dispatch toDispatch(Order order) {
+        DispatchStatus status = order.getStateOrder().isClosed() ? DispatchStatus.CLOSED
+                : order.getRider() == null ? DispatchStatus.UNASSIGNED : DispatchStatus.ASSIGNED;
+        return new OperationalOrderDTO.Dispatch(order.getId().toString(), restaurantId(order).toString(),
+                order.getStateOrder(), order.getVersion(), order.getCreateDate(), View.DISPATCH, List.of(), status);
+    }
+
+    private String productName(Orderline line) {
+        return line.getProductName() != null ? line.getProductName() : line.getProduct().getName();
     }
 
     private OrderDTO.Event event(OrderEvent event, boolean admin, Long actorId) {

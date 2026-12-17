@@ -315,6 +315,31 @@ class PostgresCheckoutTests {
     }
 
     @Test
+    void verifiedCaptureIsVisibleInKitchenWithoutEnablingTheSimulatedPath() throws Exception {
+        UUID checkoutId = startCheckout();
+        long kitchenOrderId = payments.confirm(capture(payments.prepare(checkoutId), NOW)).orderId();
+        var unverifiedOrderIds = jdbc.sql("""
+                INSERT INTO orders (version, active, state_order, payment_status, create_date, restaurant_id, client_id)
+                VALUES (0, true, 'PENDING', 'AUTHORIZED', '2030-01-15T12:01:00Z', :restaurant, :client),
+                       (0, true, 'PENDING', 'CAPTURED', '2030-01-15T12:01:00Z', :restaurant, :client)
+                RETURNING id
+                """).param("restaurant", restaurantId).param("client", clientId).query(Long.class).list();
+        String kitchen = bearer(seedUser(UserRole.EMPLOYEE));
+
+        mvc.perform(get("/api/v1/orders").header(AUTHORIZATION, kitchen).param("view", "KITCHEN")
+                        .param("restaurantId", Long.toString(restaurantId)).param("state", "PENDING").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].orderId").value(Long.toString(kitchenOrderId)))
+                .andExpect(jsonPath("$.hasNext").value(false));
+        for (Long unverifiedId : unverifiedOrderIds) {
+            mvc.perform(get("/api/v1/orders/{id}", unverifiedId).header(AUTHORIZATION, kitchen).param("view", "KITCHEN"))
+                    .andExpect(status().isNotFound());
+            send("/orders/" + unverifiedId + "/actions", kitchen,
+                    Map.of("action", "ACCEPT", "requestId", UUID.randomUUID(), "expectedVersion", 0))
+                    .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("order.invalid-transition"));
+        }
+    }
+
+    @Test
     void kitchenCanAcceptAnAlreadyPaidOrderAndTheLegacyRefundCommandCannotConfirmIt() throws Exception {
         UUID checkoutId = startCheckout();
         long orderId = payments.confirm(capture(payments.prepare(checkoutId), NOW)).orderId();

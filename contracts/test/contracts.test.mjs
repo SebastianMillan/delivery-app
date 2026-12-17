@@ -198,10 +198,13 @@ test('el catálogo conserva la exploración por CP y admite la carta por direcci
 test('el OpenAPI rechaza datos de entrega fuera de su vista y exige PIN para entregar', () => {
   const { schemas } = openapi.components;
   const queue = getExchange('kitchen-queue').response.body;
+  const dispatchQueue = getExchange('dispatch-queue').response.body;
   const offer = getExchange('dispatch-offer').response.body;
   const assignment = getExchange('rider-deliver').response.body;
   const street = { line: 'Calle Ficticia del Cliente 2', locality: 'Sevilla', postalCode: '41001' };
   assert.equal(httpValidator(schemas.KitchenOrder)({ ...queue.items[0], deliveryAddress: street }), false);
+  assert.equal(httpValidator(schemas.KitchenOrder)({ ...queue.items[0], paymentStatus: 'CAPTURED' }), false);
+  assert.equal(httpValidator(schemas.DispatchOrder)({ ...dispatchQueue.items[0], deliveryAddress: street }), false);
   assert.equal(httpValidator(schemas.Offer)({ ...offer, deliveryAddress: street }), false);
   assert.equal(httpValidator(schemas.Assignment)({ ...assignment, deliveryAddress: street }), false);
   const command = getExchange('rider-deliver').request.body;

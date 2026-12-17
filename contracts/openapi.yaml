@@ -395,12 +395,23 @@ paths:
     get:
       operationId: listOrders
       summary: Consultar pedidos visibles para el actor
+      description: >
+        ORD-02 sirve las vistas KITCHEN y DISPATCH por membresía efectiva en sedes activas.
+        Si no se indica restaurantId, consulta las sedes permitidas para esa vista.
+        Por defecto cocina lista PENDING, IN_KITCHEN y READY; despacho lista IN_KITCHEN, READY y ON_DELIVERY.
+        El filtro state selecciona un estado concreto. PENDING requiere una captura verificada o la simulación explícita.
+        Orden descendente por createdAt e identificador. Los comandos v1 no se habilitan desde estas lecturas.
+      security: &orderReadSecurity
+        - webSession: []
+        - mobileBearer: []
+        - legacyBearer: []
       parameters:
         - {$ref: '#/components/parameters/View'}
         - {$ref: '#/components/parameters/Page'}
         - {$ref: '#/components/parameters/Size'}
         - in: query
           name: restaurantId
+          description: Sede opcional; una sede fuera del ámbito de la vista devuelve 404.
           schema: {$ref: '#/components/schemas/ExistingId'}
         - in: query
           name: state
@@ -411,6 +422,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/OrderPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -420,6 +432,8 @@ paths:
     get:
       operationId: getOrder
       summary: Consultar detalle en la vista autorizada
+      description: ORD-02 sirve el detalle KITCHEN y DISPATCH en las mismas sedes autorizadas que la bandeja.
+      security: *orderReadSecurity
       parameters:
         - {$ref: '#/components/parameters/View'}
       responses:
@@ -428,6 +442,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Order'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}

@@ -20,6 +20,7 @@ import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.RiderRepository;
 import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -46,6 +47,9 @@ public class OrderService {
     private final RiderRepository riders;
     private final OrderMapper mapper;
     private final AccessScopeService access;
+
+    @Value("${app.orders.simulated-payment:false}")
+    private boolean simulatedPayment;
 
     @Transactional(readOnly = true)
     public OrderDTO get(User actor, Long orderId) {
@@ -205,7 +209,7 @@ public class OrderService {
         boolean beforePickup = !state.isClosed() && state != StateOrder.ON_DELIVERY;
         return switch (action) {
             case ACCEPT -> state == StateOrder.PENDING && !incident
-                    && (order.getPaymentStatus() == PaymentStatus.AUTHORIZED
+                    && ((simulatedPayment && !order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.AUTHORIZED)
                     || (order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.CAPTURED));
             case REJECT -> state == StateOrder.PENDING;
             case MARK_READY -> state == StateOrder.IN_KITCHEN && !incident;
