@@ -24,7 +24,12 @@ import { offerRemainingMs } from './rider-assignment';
 
 type Offer = components['schemas']['Offer'];
 type OfferPage = components['schemas']['OfferPage'];
-type DeclineRequest = components['schemas']['OfferActionRequest'] & { action: 'DECLINE' };
+type OfferActionRequest = components['schemas']['OfferActionRequest'];
+type OfferCommand = {
+  readonly offerId: string;
+  readonly orderId: string;
+  readonly request: Readonly<OfferActionRequest>;
+};
 
 @Component({
   imports: [DatePipe, FormField, FormRoot],
@@ -42,7 +47,8 @@ export class DispatchOffers implements OnInit {
   private readonly heading = viewChild.required<ElementRef<HTMLHeadingElement>>('heading');
   private readonly clock = signal(Date.now());
   private readonly availability = signal({ restaurantId: '' });
-  private pendingDecline: { offerId: string; request: DeclineRequest } | null = null;
+  protected readonly pendingResponse = signal<OfferCommand | null>(null);
+  protected readonly confirmation = signal<{ orderId: string; assignmentId: string } | null>(null);
   protected readonly page = signal<OfferPage | null>(null);
   protected readonly riderId = this.session.dispatch()!.riderId;
   protected readonly busy = signal(false);
@@ -111,39 +117,84 @@ export class DispatchOffers implements OnInit {
     });
   }
 
-  protected decline(offer: Offer): Promise<void> {
+  protected respond(offer: Offer, action: OfferActionRequest['action']): Promise<void> {
     return this.run(async () => {
+      if (this.pendingResponse()) return;
       if (!this.offers().includes(offer) || !this.offerIsCurrent(offer, Date.now())) {
         this.feedback.set('La oferta ya no está vigente.');
         await this.load(0);
         return;
       }
 
-      const pending = this.pendingDecline;
-      const request: DeclineRequest =
-        pending?.offerId === offer.offerId && pending.request.expectedVersion === offer.version
-          ? pending.request
-          : { action: 'DECLINE', expectedVersion: offer.version, requestId: crypto.randomUUID() };
-      try {
-        await this.request(this.api.decline(offer.offerId, request));
-        this.pendingDecline = null;
-        this.feedback.set('Rechazo confirmado.');
-      } catch (error) {
-        if (!(error instanceof HttpErrorResponse)) throw error;
-        if (error.status === 0 || error.status >= 500) {
-          this.pendingDecline = { offerId: offer.offerId, request };
-          this.feedback.set(
-            'No se confirmó el rechazo. Puedes volver a intentarlo si la oferta sigue vigente.',
-          );
-        } else if (error.status === 409 || error.status === 404) {
-          this.pendingDecline = null;
-          this.feedback.set('La oferta ha cambiado o ya no está disponible.');
-        } else {
-          throw error;
-        }
-      }
-      await this.load(0);
+      await this.sendOfferCommand({
+        offerId: offer.offerId,
+        orderId: offer.orderId,
+        request: { action, expectedVersion: offer.version, requestId: crypto.randomUUID() },
+      });
     });
+  }
+
+  protected retryOfferResponse(): Promise<void> {
+    return this.run(async () => {
+      const command = this.pendingResponse();
+      // The server can replay the receipt even after the offer leaves the pending list.
+      if (command) await this.sendOfferCommand(command);
+    });
+  }
+
+  private async sendOfferCommand(command: OfferCommand): Promise<void> {
+    try {
+      const reply = await this.request(this.api.respond(command.offerId, command.request));
+      const matches =
+        reply?.offerId === command.offerId &&
+        reply.orderId === command.orderId &&
+        reply.riderId === this.riderId;
+      if (
+        matches &&
+        command.request.action === 'ACCEPT' &&
+        reply.status === 'ACCEPTED' &&
+        reply.assignmentId
+      ) {
+        this.pendingResponse.set(null);
+        this.confirmation.set({ orderId: reply.orderId, assignmentId: reply.assignmentId });
+      } else if (matches && command.request.action === 'DECLINE' && reply.status === 'DECLINED') {
+        this.pendingResponse.set(null);
+        this.feedback.set('Rechazo confirmado.');
+      } else {
+        this.pendingResponse.set(command);
+      }
+    } catch (error) {
+      this.handleOfferError(command, error);
+    }
+    await this.load(0);
+  }
+
+  private handleOfferError(command: OfferCommand, error: unknown): void {
+    if (!(error instanceof HttpErrorResponse)) throw error;
+    const { status } = error;
+    const code = error.error?.code;
+    if (status === 503 && code === 'dispatch.assignment-unavailable') {
+      this.pendingResponse.set(null);
+      this.feedback.set(
+        'La asignación aún no está disponible. Podrás volver a intentarlo si la oferta sigue vigente.',
+      );
+    } else if (status === 0 || status === 408 || status >= 500 || (status >= 200 && status < 300)) {
+      this.pendingResponse.set(command);
+    } else if (status === 409 || status === 404) {
+      this.pendingResponse.set(null);
+      this.error.set(
+        status === 409 && code === 'dispatch.offer-closed'
+          ? 'La oferta ya no está disponible. Puede haber caducado o haberse asignado a otro rider.'
+          : 'La oferta ha cambiado o ya no está disponible.',
+      );
+    } else if (status === 422) {
+      this.pendingResponse.set(null);
+      this.error.set(
+        'No se puede aceptar la oferta. Comprueba tu disponibilidad y si ya tienes un encargo.',
+      );
+    } else {
+      throw error;
+    }
   }
 
   protected async logout(accessError = ''): Promise<void> {

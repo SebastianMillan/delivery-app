@@ -20,6 +20,7 @@ const OTHER_TOKEN = 'e30.eyJzdWIiOiIxMDYifQ.signature';
 const OFFERS = '/api/v1/rider/offers';
 const AVAILABILITY = '/api/v1/rider/availability';
 const OWN_ID = '00000000-0000-4000-8000-000000000007';
+const ASSIGNMENT_ID = '00000000-0000-4000-8000-000000000009';
 
 describe('Ofertas de despacho local', () => {
   let harness: RouterTestingHarness;
@@ -93,7 +94,7 @@ describe('Ofertas de despacho local', () => {
 
   function click(label: string): void {
     const button = [...harness.routeNativeElement!.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === label,
+      (button) => button.textContent?.trim().replace(/\s+/g, ' ') === label,
     );
     expect(button).toBeDefined();
     button!.click();
@@ -150,7 +151,8 @@ describe('Ofertas de despacho local', () => {
     await harness.fixture.whenStable();
     expect(text()).toContain(`Rider ${RIDER}`);
     expect(text()).toContain('Pedido 201');
-    expect(text()).not.toMatch(/Pedido 20[234]|Aceptar|PIN|Recoger/);
+    expect(text()).not.toMatch(/Pedido 20[234]|PIN|Recoger/);
+    expect(text()).toContain('Aceptar pedido 201');
     const date = harness.routeNativeElement!.querySelector('time');
     expect(date?.dateTime).toMatch(/Z$/);
 
@@ -227,7 +229,7 @@ describe('Ofertas de despacho local', () => {
     response.flush({ code: 'dispatch.offer-closed' }, { status: 409, statusText: 'Conflict' });
     page(await getRequest(OFFERS));
     await harness.fixture.whenStable();
-    expect(text()).toContain('La oferta ha cambiado');
+    expect(text()).toContain('La oferta ya no está disponible');
     expect(text()).not.toContain('Pedido 201');
   });
 
@@ -243,13 +245,107 @@ describe('Ofertas de despacho local', () => {
     expect(text()).toContain('No se confirmó el rechazo');
     http.expectNone((request) => request.method === 'POST');
 
-    click('Rechazar pedido 201');
+    click('Reintentar rechazo del pedido 201');
     const retry = await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST');
     expect(retry.request.body).toEqual(firstCommand);
     retry.flush(offer({ status: 'DECLINED', version: 4 }));
     page(await getRequest(OFFERS));
     await harness.fixture.whenStable();
     expect(text()).toContain('Rechazo confirmado');
+  });
+
+  it('sólo confirma la aceptación con el recibo y assignmentId del servidor', async () => {
+    page(await connect(), [offer()]);
+    await harness.fixture.whenStable();
+    click('Aceptar pedido 201');
+    const response = await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST');
+    expect(response.request.body).toEqual({
+      action: 'ACCEPT',
+      expectedVersion: 3,
+      requestId: expect.any(String),
+    });
+    expect(response.request.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(text()).not.toContain('Aceptación confirmada');
+    response.flush(offer({ status: 'ACCEPTED', version: 4, assignmentId: ASSIGNMENT_ID }));
+    page(await getRequest(OFFERS));
+    await harness.fixture.whenStable();
+
+    expect(text()).toContain('Aceptación confirmada para el pedido 201');
+    expect(text()).toContain(ASSIGNMENT_ID);
+    expect(text()).not.toMatch(/Aceptar pedido 201|PIN|Recoger/);
+  });
+
+  it('recupera un ACCEPT perdido con el mismo cuerpo aunque la oferta ya no esté pendiente', async () => {
+    page(await connect(), [offer()]);
+    await harness.fixture.whenStable();
+    click('Aceptar pedido 201');
+    const response = await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST');
+    const firstCommand = response.request.serializeBody();
+    response.error(new ProgressEvent('error'));
+    page(await getRequest(OFFERS));
+    await harness.fixture.whenStable();
+    expect(text()).toContain('No se confirmó la aceptación');
+    expect(text()).not.toContain(ASSIGNMENT_ID);
+    http.expectNone((request) => request.method === 'POST');
+
+    click('Actualizar ofertas');
+    page(await getRequest(OFFERS));
+    await harness.fixture.whenStable();
+    expect(text()).not.toContain('Aceptar pedido 201');
+    click('Reintentar aceptación del pedido 201');
+    const retry = await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST');
+    expect(retry.request.serializeBody()).toEqual(firstCommand);
+    retry.flush(offer({ status: 'ACCEPTED', version: 4, assignmentId: ASSIGNMENT_ID }));
+    page(await getRequest(OFFERS));
+    await harness.fixture.whenStable();
+
+    expect(text()).toContain('Aceptación confirmada para el pedido 201');
+    expect(text()).toContain(ASSIGNMENT_ID);
+    expect(text()).not.toContain('Reintentar aceptación');
+  });
+
+  it('explica el 409 de aceptación sin inventar una asignación ni dejar un reintento', async () => {
+    page(await connect(), [offer()]);
+    await harness.fixture.whenStable();
+    click('Aceptar pedido 201');
+    (await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST')).flush(
+      { code: 'dispatch.offer-closed' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    page(await getRequest(OFFERS));
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Puede haber caducado o haberse asignado a otro rider.');
+    expect(text()).not.toMatch(
+      /Identificador de asignación|Reintentar aceptación|Aceptar pedido 201/,
+    );
+  });
+
+  it('conserva la oferta si el servidor indica que la asignación no está disponible', async () => {
+    page(await connect(), [offer()]);
+    await harness.fixture.whenStable();
+    click('Aceptar pedido 201');
+    (await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST')).flush(
+      { code: 'dispatch.assignment-unavailable' },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    page(await getRequest(OFFERS), [offer()]);
+    await harness.fixture.whenStable();
+    expect(text()).toContain('La asignación aún no está disponible');
+    expect(text()).toContain('Aceptar pedido 201');
+    expect(text()).not.toContain('Identificador de asignación');
+  });
+
+  it('permite recuperar la aceptación si se recibe un resultado sin assignmentId', async () => {
+    page(await connect(), [offer()]);
+    await harness.fixture.whenStable();
+    click('Aceptar pedido 201');
+    (await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST')).flush(
+      offer({ status: 'ACCEPTED', version: 4 }),
+    );
+    page(await getRequest(OFFERS));
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Reintentar aceptación');
+    expect(text()).not.toContain('Aceptación confirmada');
   });
 
   it.each([

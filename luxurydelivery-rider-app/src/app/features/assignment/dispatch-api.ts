@@ -55,7 +55,7 @@ export class DispatchApi {
     });
   }
 
-  decline(offerId: string, request: OfferActionRequest & { action: 'DECLINE' }) {
+  respond(offerId: string, request: OfferActionRequest) {
     return this.http.post<Schemas['Offer']>(
       `${this.url}/rider/offers/${encodeURIComponent(offerId)}/actions`,
       request,

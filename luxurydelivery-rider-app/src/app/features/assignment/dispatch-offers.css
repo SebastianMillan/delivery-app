@@ -29,8 +29,12 @@ p.availability-result,
   font-size: 1.125rem;
 }
 
-.offer button {
+.offer .actions {
   margin-block-start: 0.75rem;
+}
+
+.assignment-receipt {
+  overflow-wrap: anywhere;
 }
 
 time {

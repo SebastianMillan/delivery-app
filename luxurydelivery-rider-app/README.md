@@ -35,12 +35,14 @@ Los códigos son datos de prueba; no introduzcas invitaciones reales. La sesión
 
 1. Arranca la [API con `postgres,dispatch`](../luxurydelivery/dispatch-01.md) en `127.0.0.1:8080`, con una base de pruebas que tenga una sede activa, un pedido para despacho y una cuenta con `rider:operate` global. Obtén su `token` de `POST /auth/login` con las credenciales de esa cuenta.
 2. Ejecuta `npm run start:dispatch` y abre [127.0.0.1:4400/turno](http://127.0.0.1:4400/turno). Introduce el Bearer de prueba, escribe el identificador de la sede y pulsa **Marcar disponible**.
-3. Desde despacho, emite una oferta para la cuenta en esa sede. Pulsa **Actualizar ofertas**: el rider ve la referencia del pedido y su vencimiento. Pulsa **Rechazar pedido** y comprueba que desaparece de la bandeja. Si dejas vencer otra oferta, se retira de la pantalla sin enviar un comando.
+3. Desde despacho, emite una oferta para la cuenta en esa sede. Pulsa **Actualizar ofertas**: el rider ve la referencia del pedido y su vencimiento. Pulsa **Aceptar pedido** para recibir la confirmación y el identificador de asignación, o **Rechazar pedido** para retirar la oferta. Si la oferta caduca o se asigna a otro rider antes de aceptar, la API devuelve `409` y se actualiza la bandeja.
 4. Recarga el navegador y vuelve a entrar con el Bearer. La lista se recupera del servidor; la app no escribe disponibilidad al entrar. DSP-01 no ofrece una lectura de disponibilidad: el turno sigue persistido y la pantalla muestra su estado solo tras una modificación confirmada. Usa **Marcar no disponible** para terminar el turno antes de cerrar sesión.
 
-El servidor de desarrollo reenvía `/api/v1` a la API de loopback mediante `proxy.dispatch.json`. `npm run build:dispatch` escribe un artefacto separado en `dist/luxurydelivery-rider-app-dispatch/browser`, que requiere el mismo enrutamiento de `/api/v1` cuando se sirve sin Angular CLI. La variante local solo permite consultar y rechazar; la demo sigue mostrando el ciclo completo simulado.
+Si se pierde la respuesta al aceptar, **Reintentar aceptación** reenvía el mismo comando v1, incluso si la oferta ya no aparece en la bandeja. Así la API puede devolver el recibo original. El intento se conserva en memoria durante la sesión de prueba.
 
-Verificación del corte: 24 pruebas Angular, incluidas 8 con `HttpTestingController` para permisos, cambio de cuenta, recarga de ofertas, caducidad, paginación y errores. Pasaron los builds normal, `demo` y `dispatch`. En Chromium a 390 px, con PostgreSQL 18.7/PostGIS desechable y dos riders sintéticos, la recarga recuperó una oferta propia sin reescribir el turno, el rechazo quedó persistido y una oferta venció en pantalla sin enviar un comando.
+El servidor de desarrollo reenvía `/api/v1` a la API de loopback mediante `proxy.dispatch.json`. `npm run build:dispatch` escribe un artefacto separado en `dist/luxurydelivery-rider-app-dispatch/browser`, que requiere el mismo enrutamiento de `/api/v1` cuando se sirve sin Angular CLI. La variante local termina con la confirmación de asignación; la recogida y la entrega con PIN siguen disponibles solo en la demo simulada.
+
+Verificación del corte: 29 pruebas Angular y builds normal, `demo` y `dispatch`. En Chromium a 390 px, con PostgreSQL 18.7/PostGIS desechable y dos riders sintéticos, el reintento recuperó el mismo `assignmentId` después de perder la respuesta y salir de pendientes. La base conservó una asignación y un único evento `ASSIGN`. El segundo rider y un intento sobre una oferta vencida recibieron `409`.
 
 ## Preparar Android e iOS
 

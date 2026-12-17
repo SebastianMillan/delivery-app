@@ -44,16 +44,37 @@
 
 <section class="panel offer-panel">
   <h2>Mis ofertas</h2>
-  <p class="muted">
-    Puedes rechazar ofertas. La aceptación se habilitará cuando esté disponible la asignación.
-  </p>
+  <p class="muted">Puedes aceptar o rechazar una oferta mientras esté vigente.</p>
   <div class="actions">
     <button type="button" class="secondary" [disabled]="busy()" (click)="refresh()">
       Actualizar ofertas
     </button>
   </div>
 
-  <p [class.field-error]="!!error()" role="status">{{ feedback() }} {{ error() }}</p>
+  <div role="status">
+    @if (confirmation(); as accepted) {
+      <p class="assignment-receipt">
+        Aceptación confirmada para el pedido {{ accepted.orderId }}. Identificador de asignación:
+        {{ accepted.assignmentId }}.
+      </p>
+    }
+    @if (pendingResponse(); as pending) {
+      <p>
+        No se confirmó
+        {{ pending.request.action === 'ACCEPT' ? 'la aceptación' : 'el rechazo' }} del pedido
+        {{ pending.orderId }}. Reintenta el mismo envío para recuperar la respuesta.
+      </p>
+    }
+    <p [class.field-error]="!!error()">{{ feedback() }} {{ error() }}</p>
+  </div>
+  @if (pendingResponse(); as pending) {
+    <div class="actions">
+      <button type="button" class="primary" [disabled]="busy()" (click)="retryOfferResponse()">
+        Reintentar {{ pending.request.action === 'ACCEPT' ? 'aceptación' : 'rechazo' }} del pedido
+        {{ pending.orderId }}
+      </button>
+    </div>
+  }
   @if (page(); as result) {
     @if (offers().length === 0) {
       <p>No hay ofertas vigentes en esta página.</p>
@@ -68,9 +89,24 @@
                 offer.expiresAt | date: 'HH:mm:ss'
               }}</time>
             </p>
-            <button type="button" class="secondary" [disabled]="busy()" (click)="decline(offer)">
-              Rechazar pedido {{ offer.orderId }}
-            </button>
+            <div class="actions">
+              <button
+                type="button"
+                class="primary"
+                [disabled]="busy() || !!pendingResponse()"
+                (click)="respond(offer, 'ACCEPT')"
+              >
+                Aceptar pedido {{ offer.orderId }}
+              </button>
+              <button
+                type="button"
+                class="secondary"
+                [disabled]="busy() || !!pendingResponse()"
+                (click)="respond(offer, 'DECLINE')"
+              >
+                Rechazar pedido {{ offer.orderId }}
+              </button>
+            </div>
           </li>
         }
       </ul>
