@@ -86,7 +86,7 @@ public final class StripeCheckoutAdapter {
             implements PaymentResult {}
 
     public enum Failure {
-        CREATE_UNCERTAIN, CREATE_REJECTED, RECONCILIATION_REQUIRED, PROVIDER_UNAVAILABLE, MISMATCH
+        CREATE_UNCERTAIN, CREATE_REJECTED, EXPIRY_UNCERTAIN, RECONCILIATION_REQUIRED, PROVIDER_UNAVAILABLE, MISMATCH
     }
 
     public static final class ProviderFailure extends RuntimeException {
@@ -177,17 +177,14 @@ public final class StripeCheckoutAdapter {
         }
     }
 
-    // El ID esperado viene de un enlace persistido o de un aviso de Stripe verificado, nunca del retorno web.
+    // El ID viene de un enlace persistido o un aviso firmado. Si venció el plazo, puede solicitar la expiración.
     public PaymentResult reconcile(Snapshot snapshot, String sessionId) {
         if (!hasPrefix(sessionId, "cs_test_")) throw new ProviderFailure(MISMATCH);
         requireCurrentAccount(snapshot);
-        Session session;
-        try {
-            session = client.v1().checkout().sessions().retrieve(sessionId, EXPANDED_PAYMENT);
-        } catch (StripeException e) {
-            throw new ProviderFailure(PROVIDER_UNAVAILABLE);
+        Session session = retrieveMatchingSession(snapshot, sessionId);
+        if (!clock.instant().isBefore(snapshot.payBy()) && isOpenAndUnpaid(session)) {
+            session = expireAndRead(snapshot, sessionId);
         }
-        requireMatchingSession(snapshot, session, sessionId);
 
         var intent = session.getPaymentIntentObject();
         if ("unpaid".equals(session.getPaymentStatus())) {
@@ -218,6 +215,35 @@ public final class StripeCheckoutAdapter {
         }
         return new Captured(snapshot.checkoutId(), accountId, sessionId, intent.getId(), charge.getId(),
                 snapshot.totalMinor(), snapshot.currency(), clock.instant());
+    }
+
+    private Session expireAndRead(Snapshot snapshot, String sessionId) {
+        var options = RequestOptions.builder().setIdempotencyKey("checkout-expire:v1:" + sessionId).build();
+        try {
+            client.v1().checkout().sessions().expire(sessionId, options);
+        } catch (StripeException ignored) {
+            // A capture can win the race, or Stripe can expire the session and lose the response.
+        }
+        Session session = retrieveMatchingSession(snapshot, sessionId);
+        if (isOpenAndUnpaid(session)) {
+            throw new ProviderFailure(EXPIRY_UNCERTAIN);
+        }
+        return session;
+    }
+
+    private Session retrieveMatchingSession(Snapshot snapshot, String sessionId) {
+        Session session;
+        try {
+            session = client.v1().checkout().sessions().retrieve(sessionId, EXPANDED_PAYMENT);
+        } catch (StripeException e) {
+            throw new ProviderFailure(PROVIDER_UNAVAILABLE);
+        }
+        requireMatchingSession(snapshot, session, sessionId);
+        return session;
+    }
+
+    private static boolean isOpenAndUnpaid(Session session) {
+        return "open".equals(session.getStatus()) && "unpaid".equals(session.getPaymentStatus());
     }
 
     private void requireCreateWindow(Snapshot snapshot, Instant firstSubmittedAt) {

@@ -49,6 +49,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -261,8 +262,7 @@ class PostgresStripeCheckoutTests {
         new StripePaymentStore(jdbc).claim(ACCOUNT, NOW.get()).orElseThrow();
         restartedWorker(orders).runNext();
         assertThat(transport.requests).isEmpty();
-        jdbc.sql("UPDATE stripe_checkout_payment SET lease_until = clock_timestamp() WHERE checkout_id = :id")
-                .param("id", checkout).update();
+        expireLease(checkout);
         NOW.set(START.plusSeconds(601));
         restartedWorker(orders).runNext();
         assertThat(lastFailure(checkout)).isEqualTo("RECONCILIATION_REQUIRED");
@@ -290,26 +290,102 @@ class PostgresStripeCheckoutTests {
     }
 
     @Test
-    void releasesARevisionOnlyAfterCanonicalExpiry() throws Exception {
+    void retriesAnAmbiguousExpiryWithTheSameKeyAndOnlyReleasesAfterCanonicalExpiry() throws Exception {
         UUID checkout = start();
         open(checkout);
         signedWebhook(notice(checkout, "evt_expiry_", "checkout.session.expired"))
                 .andExpect(status().isNoContent());
-        NOW.set(START.plusSeconds(601));
+        NOW.set(START.plusSeconds(599));
+        makeDue(checkout);
+        worker.runNext();
+        assertThat(transport.expirations()).isEmpty();
+        read(bearer, checkout).andExpect(jsonPath("$.paymentUrl").value(url(checkout)));
+
+        NOW.set(START.plusSeconds(600));
+        transport.reply = request -> response(isExpiration(request)
+                ? session(checkout, "expired", "unpaid", "null")
+                : session(checkout, "open", "unpaid", "null"));
         makeDue(checkout);
         worker.runNext();
         read(bearer, checkout).andExpect(jsonPath("$.status").value("PENDING_PAYMENT"))
                 .andExpect(jsonPath("$.paymentUrl").doesNotHaveJsonPath());
+        assertThat(lastFailure(checkout)).isEqualTo("EXPIRY_UNCERTAIN");
+        quoteId = quote();
+        postCheckout(UUID.randomUUID()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("checkout.revision-in-use"));
 
-        transport.reply = request -> response(session(checkout, "expired", "unpaid", "null"));
+        var expiredAtStripe = new AtomicBoolean();
+        transport.reply = request -> {
+            if (isExpiration(request)) {
+                expiredAtStripe.set(true);
+                throw new ApiConnectionException("simulated lost expiration response");
+            }
+            return response(session(checkout, expiredAtStripe.get() ? "expired" : "open", "unpaid", "null"));
+        };
+        makeDue(checkout);
+        restartedWorker(orders).runNext();
+        assertThat(transport.expirations()).hasSize(2).allSatisfy(request -> {
+            assertThat(request.url().getPath()).isEqualTo(CREATE_PATH + "/" + sessionId(checkout) + "/expire");
+            assertThat(request.headers().firstValue("Idempotency-Key"))
+                    .contains("checkout-expire:v1:" + sessionId(checkout));
+        });
+        read(bearer, checkout).andExpect(jsonPath("$.status").value("EXPIRED"));
+        assertThat(ordersFor(checkout)).isZero();
+        key = UUID.randomUUID();
+        assertThat(start()).isNotEqualTo(checkout);
+        assertThat(transport.creates()).hasSize(1);
+    }
+
+    @Test
+    void captureWinningTheExpiryRaceIsRecordedWithoutCreatingAnOrder() throws Exception {
+        UUID checkout = start();
+        open(checkout);
+        NOW.set(START.plusSeconds(600));
+        var captureWon = new AtomicBoolean();
+        transport.reply = request -> {
+            if (isExpiration(request)) {
+                captureWon.set(true);
+                return new StripeResponse(400, HttpHeaders.of(Map.of("Request-Id", List.of("req_fixture"))),
+                        """
+                        {"error":{"type":"invalid_request_error","message":"Session is not open"}}
+                        """);
+            }
+            return response(captureWon.get()
+                    ? session(checkout, "complete", "paid", intent(checkout))
+                    : session(checkout, "open", "unpaid", "null"));
+        };
         makeDue(checkout);
         worker.runNext();
+        assertThat(transport.expirations()).hasSize(1);
+        assertThat(paymentInstant(checkout, "verified_at")).isEqualTo(NOW.get());
+        assertThat(ordersFor(checkout)).isZero();
+        assertThat(outboxFor(checkout)).isZero();
+        read(bearer, checkout).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED_UNFULFILLED"))
+                .andExpect(jsonPath("$.refundStatus").value("REFUND_PENDING"));
+    }
+
+    @Test
+    void firstLeaseAtTheDeadlineCanBeRecoveredAndReleasedWithoutSubmitting() throws Exception {
+        UUID checkout = start();
+        NOW.set(START.plusSeconds(600));
+        var abandoned = new StripePaymentStore(jdbc).claim(ACCOUNT, NOW.get()).orElseThrow();
+        assertThat(abandoned.firstSubmittedAt()).isNull();
+        restartedWorker(orders).runNext();
+        read(bearer, checkout).andExpect(jsonPath("$.status").value("PENDING_PAYMENT"));
+
+        expireLease(checkout);
+        restartedWorker(orders).runNext();
+        assertThat(transport.requests).isEmpty();
         read(bearer, checkout).andExpect(jsonPath("$.status").value("EXPIRED"));
         assertThat(ordersFor(checkout)).isZero();
         quoteId = quote();
         key = UUID.randomUUID();
         assertThat(start()).isNotEqualTo(checkout);
-        assertThat(transport.creates()).hasSize(1);
+    }
+
+    private static boolean isExpiration(StripeRequest request) {
+        return "POST".equals(request.method().name()) && request.url().getPath().endsWith("/expire");
     }
 
     private void open(UUID checkout) {
@@ -377,6 +453,11 @@ class PostgresStripeCheckoutTests {
 
     private void makeDue(UUID id) {
         jdbc.sql("UPDATE stripe_checkout_payment SET next_attempt_at = clock_timestamp() WHERE checkout_id = :id")
+                .param("id", id).update();
+    }
+
+    private void expireLease(UUID id) {
+        jdbc.sql("UPDATE stripe_checkout_payment SET lease_until = clock_timestamp() WHERE checkout_id = :id")
                 .param("id", id).update();
     }
 
@@ -489,6 +570,10 @@ class PostgresStripeCheckoutTests {
 
         List<StripeRequest> creates() {
             return requests.stream().filter(request -> request.url().getPath().equals(CREATE_PATH)).toList();
+        }
+
+        List<StripeRequest> expirations() {
+            return requests.stream().filter(PostgresStripeCheckoutTests::isExpiration).toList();
         }
     }
 }

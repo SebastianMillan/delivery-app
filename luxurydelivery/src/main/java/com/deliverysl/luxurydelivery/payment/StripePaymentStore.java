@@ -60,13 +60,14 @@ final class StripePaymentStore {
 
     Optional<Work> claim(String account, Instant now) {
         UUID token = UUID.randomUUID();
+        // A first late lease blocks creation without setting the marker for a possible prior submission.
         return jdbc.sql("""
                 WITH candidate AS (
                     SELECT p.checkout_id FROM stripe_checkout_payment p
                     WHERE p.stripe_account = :account AND p.finished_at IS NULL
                       AND p.next_attempt_at <= statement_timestamp()
                       AND (p.lease_until IS NULL OR p.lease_until <= statement_timestamp())
-                      AND (NOT p.creation_blocked OR p.session_id IS NOT NULL OR EXISTS (
+                      AND (NOT p.creation_blocked OR p.first_submitted_at IS NULL OR p.session_id IS NOT NULL OR EXISTS (
                           SELECT 1 FROM stripe_webhook_inbox i
                           WHERE i.stripe_account = p.stripe_account AND i.checkout_id = p.checkout_id))
                     ORDER BY p.next_attempt_at, p.checkout_id
@@ -74,7 +75,9 @@ final class StripePaymentStore {
                 )
                 UPDATE stripe_checkout_payment p
                 SET lease_token = :token, lease_until = clock_timestamp() + interval '2 minutes',
-                    first_submitted_at = COALESCE(p.first_submitted_at, :now)
+                    first_submitted_at = CASE WHEN NOT p.creation_blocked AND p.pay_by > :now
+                        THEN COALESCE(p.first_submitted_at, :now) ELSE p.first_submitted_at END,
+                    creation_blocked = p.creation_blocked OR (p.first_submitted_at IS NULL AND p.pay_by <= :now)
                 FROM candidate WHERE p.checkout_id = candidate.checkout_id
                 RETURNING p.*
                 """).param("account", account).param("token", token).param("now", timestamp(now))
@@ -142,7 +145,8 @@ final class StripePaymentStore {
     }
 
     private static Instant instant(ResultSet row, String column) throws SQLException {
-        return row.getObject(column, OffsetDateTime.class).toInstant();
+        var value = row.getObject(column, OffsetDateTime.class);
+        return value == null ? null : value.toInstant();
     }
 
     private static OffsetDateTime timestamp(Instant instant) {

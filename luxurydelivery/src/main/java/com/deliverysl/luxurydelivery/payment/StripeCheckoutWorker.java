@@ -67,6 +67,11 @@ final class StripeCheckoutWorker {
                 return;
             }
             if (notices.isEmpty()) {
+                if (work.firstSubmittedAt() == null) {
+                    // The claim blocked creation without ever issuing a submission marker.
+                    expireAttempt(work);
+                    return;
+                }
                 var session = stripe.createSession(work.snapshot(), work.firstSubmittedAt());
                 store.link(work, session.sessionId(), Objects.toString(session.paymentUrl(), null));
                 store.defer(work, null, false);
@@ -87,8 +92,7 @@ final class StripeCheckoutWorker {
             case Uncaptured uncaptured -> {
                 if (store.link(work, sessionId, null)) {
                     if (uncaptured == Uncaptured.EXPIRED) {
-                        orders.expire(work.snapshot().checkoutId(), work.reference());
-                        store.finish(work);
+                        expireAttempt(work);
                     } else {
                         store.defer(work, null, false);
                     }
@@ -99,6 +103,11 @@ final class StripeCheckoutWorker {
 
     private void applyCapture(Work work, VerifiedCapture evidence) {
         orders.confirm(evidence);
+        store.finish(work);
+    }
+
+    private void expireAttempt(Work work) {
+        orders.expire(work.snapshot().checkoutId(), work.reference());
         store.finish(work);
     }
 }
