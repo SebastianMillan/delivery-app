@@ -22,6 +22,7 @@ import com.deliverysl.luxurydelivery.user.model.Rider;
 import com.deliverysl.luxurydelivery.user.model.User;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.RiderRepository;
+import com.deliverysl.luxurydelivery.user.repository.UserRepository;
 import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +60,7 @@ public class OrderService {
     private final RiderRepository riders;
     private final OrderMapper mapper;
     private final AccessScopeService access;
+    private final UserRepository users;
     private final CheckoutAttemptRepository attempts;
     private final ObjectProvider<OrderEventOutbox> outbox;
     private final JsonMapper json;
@@ -122,6 +124,8 @@ public class OrderService {
     public OperationalOrderDTO actV1(User actor, Long orderId, OperationalOrderCommand request) {
         OrderCommand command = operationalCommand(request);
         boolean customerAction = command.action() == OrderAction.CANCEL;
+        // Membership writers use the same identity lock before changing the actor's permissions.
+        users.lockIdentity(actor.getId()).orElseThrow(this::forbidden);
         var grants = access.resolve(actor.getId());
         var permission = customerAction ? AccessPermission.ORDERS_CANCEL : AccessPermission.ORDERS_KITCHEN;
         boolean authorized = customerAction ? grants.permissions().contains(permission)
