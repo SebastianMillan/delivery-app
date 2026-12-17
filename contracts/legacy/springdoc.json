@@ -4,10 +4,12 @@
       "AddItem": {
         "properties": {
           "productId": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
           },
           "restaurantId": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
           }
@@ -268,6 +270,7 @@
             "type": "string"
           },
           "email": {
+            "format": "email",
             "minLength": 1,
             "type": "string"
           },
@@ -343,6 +346,7 @@
             "type": "string"
           },
           "email": {
+            "format": "email",
             "minLength": 1,
             "type": "string"
           },
@@ -406,6 +410,7 @@
             "type": "string"
           },
           "price": {
+            "exclusiveMinimum": 0,
             "type": "number"
           }
         },
@@ -433,6 +438,7 @@
             "type": "string"
           },
           "email": {
+            "format": "email",
             "minLength": 1,
             "type": "string"
           },
@@ -479,6 +485,7 @@
             "type": "array"
           },
           "calories": {
+            "exclusiveMinimum": 0,
             "format": "int32",
             "type": "integer"
           },
@@ -504,6 +511,7 @@
             "type": "string"
           },
           "price": {
+            "exclusiveMinimum": 0,
             "type": "number"
           }
         },
@@ -588,6 +596,7 @@
             "type": "string"
           },
           "email": {
+            "format": "email",
             "minLength": 1,
             "type": "string"
           },
@@ -700,6 +709,7 @@
             "type": "boolean"
           },
           "closesAt": {
+            "format": "time-local",
             "type": "string"
           },
           "fee": {
@@ -707,11 +717,13 @@
             "type": "number"
           },
           "leadMinutes": {
+            "exclusiveMinimum": 0,
             "format": "int32",
             "maximum": 180,
             "type": "integer"
           },
           "opensAt": {
+            "format": "time-local",
             "type": "string"
           },
           "pickupAddress": {
@@ -1049,6 +1061,7 @@
             "type": "string"
           },
           "restaurantId": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
           }
@@ -1083,12 +1096,14 @@
             "type": "string"
           },
           "delayMinutes": {
+            "exclusiveMinimum": 0,
             "format": "int32",
             "maximum": 180,
             "type": "integer"
           },
           "expectedVersion": {
             "format": "int64",
+            "minimum": 0,
             "type": "integer"
           },
           "reason": {
@@ -1101,6 +1116,7 @@
             "type": "string"
           },
           "riderId": {
+            "exclusiveMinimum": 0,
             "format": "int64",
             "type": "integer"
           }
@@ -1347,6 +1363,12 @@
             "type": "integer"
           }
         },
+        "required": [
+          "number",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
         "type": "object"
       },
       "PagedModelSummary": {
@@ -1361,6 +1383,10 @@
             "$ref": "#/components/schemas/PageMetadata"
           }
         },
+        "required": [
+          "content",
+          "page"
+        ],
         "type": "object"
       },
       "ProductDTO": {

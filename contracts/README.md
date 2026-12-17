@@ -6,7 +6,7 @@
 | --- | --- |
 | [`openapi.yaml`](openapi.yaml) | HTTP objetivo, parámetros, seguridad, operaciones y vistas por actor. |
 | [`asyncapi.yaml`](asyncapi.yaml) | Canal Kafka, clave y esquema de los eventos iniciales. |
-| [`legacy/springdoc.json`](legacy/springdoc.json) | Captura de `/api-docs` de Spring Boot en `4cc800f`, 55 rutas. Solo se normaliza la URL de servidor que springdoc genera a partir de la petición y se ordenan las claves JSON. |
+| [`legacy/springdoc.json`](legacy/springdoc.json) | Captura de `/api-docs` tras la migración a Spring Boot 4.2, 55 rutas. Solo se normaliza la URL de servidor que springdoc genera a partir de la petición y se ordenan las claves JSON. |
 | [`generated/api-v1.d.ts`](generated/api-v1.d.ts) | Tipos TypeScript generados de OpenAPI: `paths`, `operations` y `components`. |
 
 ## Rutas y convenciones para los consumidores
@@ -94,6 +94,13 @@ Para comprobar cambios incompatibles en v1, compara contra la revisión que ya c
 ```
 
 El ejemplo compara cambios locales; para una rama ya confirmada, sustituye `HEAD` por el commit base. Compara versiones del mismo contrato: `openapi.yaml` con otra versión de v1; una captura de springdoc con otra captura de springdoc. Los controles de esquema no sustituyen la prueba real de autorización, idempotencia, concurrencia ni integración.
+
+La captura de Spring Boot 3.5 permanece en `e2db35e:contracts/legacy/springdoc.json`.
+Springdoc 3.3 publica formatos y límites que ya figuraban en los tipos Java,
+y marcas de campos requeridos en las respuestas paginadas. El cambio está
+limitado a 12 esquemas: las rutas, operaciones y seguridad son idénticas.
+Los consumidores que regeneren validadores de peticiones verán esos límites
+explícitos.
 
 Para recapturar la API actual, arranca el backend local como indica `readme.md` en la raíz y ejecuta:
 
