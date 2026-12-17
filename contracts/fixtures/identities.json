@@ -1,0 +1,56 @@
+{
+  "client": {
+    "userId": "101",
+    "globalRoles": ["CLIENT"],
+    "permissions": ["checkout:write", "orders:read", "orders:cancel", "delivery-pin:read"],
+    "memberships": []
+  },
+  "kitchen": {
+    "userId": "102",
+    "globalRoles": [],
+    "permissions": [],
+    "memberships": [{"restaurantId": "101", "roles": ["KITCHEN"], "permissions": ["orders:read", "orders:kitchen"]}]
+  },
+  "dispatcher": {
+    "userId": "103",
+    "globalRoles": [],
+    "permissions": [],
+    "memberships": [{"restaurantId": "101", "roles": ["DISPATCHER"], "permissions": ["orders:read", "dispatch:write"]}]
+  },
+  "support": {
+    "userId": "104",
+    "globalRoles": [],
+    "permissions": [],
+    "memberships": [{"restaurantId": "101", "roles": ["SUPPORT"], "permissions": ["orders:read", "delivery:override", "refunds:request"]}]
+  },
+  "rider": {
+    "userId": "105",
+    "globalRoles": ["RIDER"],
+    "permissions": ["orders:read", "rider:operate"],
+    "memberships": []
+  },
+  "secondRider": {
+    "userId": "106",
+    "globalRoles": ["RIDER"],
+    "permissions": ["orders:read", "rider:operate"],
+    "memberships": []
+  },
+  "otherKitchen": {
+    "userId": "107",
+    "globalRoles": [],
+    "permissions": [],
+    "memberships": [{"restaurantId": "102", "roles": ["KITCHEN"], "permissions": ["orders:read", "orders:kitchen"]}]
+  },
+  "restaurantAdmin": {
+    "userId": "108",
+    "globalRoles": [],
+    "permissions": [],
+    "memberships": [{"restaurantId": "101", "roles": ["RESTAURANT_ADMIN"], "permissions": ["catalog:admin", "staff:admin", "orders:read"]}]
+  },
+  "platformAdmin": {
+    "userId": "109",
+    "globalRoles": ["PLATFORM_ADMIN"],
+    "permissions": ["platform:admin"],
+    "memberships": []
+  }
+}
