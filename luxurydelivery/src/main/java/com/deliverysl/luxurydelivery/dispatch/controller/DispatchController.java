@@ -5,7 +5,6 @@ import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Availability;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Issue;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Page;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Response;
-import com.deliverysl.luxurydelivery.dispatch.service.DispatchException;
 import com.deliverysl.luxurydelivery.dispatch.service.DispatchService;
 import com.deliverysl.luxurydelivery.user.model.User;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,12 +18,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-import java.net.URI;
 import java.util.UUID;
 
 @RestController
@@ -80,12 +77,4 @@ public class DispatchController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(dispatch.respond(actor.getId(), offerId, request));
     }
 
-    @ExceptionHandler(DispatchException.class)
-    public ResponseEntity<ProblemDetail> handleDispatch(DispatchException ex) {
-        var problem = ProblemDetail.forStatusAndDetail(ex.status(), ex.getMessage());
-        problem.setType(URI.create("urn:luxury:problem:" + ex.code().replace(".", ":")));
-        problem.setProperty("code", ex.code());
-        problem.setProperty("traceId", UUID.randomUUID().toString().replace("-", ""));
-        return ResponseEntity.of(problem).cacheControl(CacheControl.noStore()).build();
-    }
 }

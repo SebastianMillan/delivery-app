@@ -127,6 +127,9 @@ public class OrderService implements OrderAssignmentPort {
         }
         Order order = orders.findForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
         requireVisible(order, scope);
+        if (isDeliveryAction(command.action()) && requiresDeliveryProof(order)) {
+            throw conflict("order.delivery-via-assignment", "Confirma esta operación desde la asignación de reparto.");
+        }
         Instant now = checkoutTime.instant();
         execute(order, scope, command, now, false);
         return detail(order, scope, now);
@@ -164,6 +167,20 @@ public class OrderService implements OrderAssignmentPort {
         orders.flush();
         publish(order, "dispatch.assignment-accepted", command.requestId(), now,
                 json.createObjectNode().put("assignmentId", command.assignmentId().toString()));
+    }
+
+    // The assignment service supplies the locked, authorized order and never passes the PIN to ORD.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void advanceAssignment(Rider rider, Order order, OrderAction action, UUID requestId, Instant now) {
+        if (!isDeliveryAction(action) || order.getRider() == null || !rider.getId().equals(order.getRider().getId())) {
+            throw forbidden();
+        }
+        var command = new OrderCommand(requestId, order.getVersion(), action, null, null, null);
+        execute(order, new Scope(rider, UserRole.RIDER, null), command, now, true);
+    }
+
+    public boolean canAdvanceAssignment(Order order, OrderAction action, Instant now) {
+        return isDeliveryAction(action) && stateAllows(order, action, UserRole.RIDER, now);
     }
 
     @Transactional(noRollbackFor = AcceptanceExpired.class)
@@ -254,7 +271,7 @@ public class OrderService implements OrderAssignmentPort {
                 .requestId(command.requestId()).expectedVersion(command.expectedVersion())
                 .reason(reason).delayMinutes(command.delayMinutes()).build());
         orders.flush();
-        if (isOperationalAction(action) && order.isVerifiedPayment()) {
+        if ((isOperationalAction(action) && order.isVerifiedPayment()) || (v1 && isDeliveryAction(action))) {
             publishStateChange(order, command.requestId(), now);
         }
     }
@@ -400,6 +417,16 @@ public class OrderService implements OrderAssignmentPort {
         return environment.matchesProfiles("postgres & dispatch");
     }
 
+    private boolean requiresDeliveryProof(Order order) {
+        var dispatchStore = dispatch.getIfAvailable();
+        return dispatchStore != null && dispatchStore.protectsLegacyDelivery(order.getId(),
+                environment.matchesProfiles("postgres & dispatch & delivery-proof"));
+    }
+
+    private boolean isDeliveryAction(OrderAction action) {
+        return action == OrderAction.PICK_UP || action == OrderAction.DELIVER;
+    }
+
     private boolean isAssignableState(StateOrder state) {
         return state == StateOrder.IN_KITCHEN || state == StateOrder.READY;
     }
@@ -497,9 +524,11 @@ public class OrderService implements OrderAssignmentPort {
     }
 
     private OrderDTO detail(Order order, Scope scope, Instant now) {
+        boolean usesProof = scope.role() == UserRole.RIDER && requiresDeliveryProof(order);
         List<OrderAction> actions = Arrays.stream(OrderAction.values())
                 .filter(action -> roleAllows(action, scope.role()) && stateAllows(order, action, scope.role(), now))
                 .filter(action -> action != OrderAction.ASSIGN || !dispatchEnabled())
+                .filter(action -> !usesProof || !isDeliveryAction(action))
                 .toList();
         return mapper.toDto(order, scope.role(), scope.id(), actions, now);
     }

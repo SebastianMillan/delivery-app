@@ -97,7 +97,11 @@ La lista ordena primero los pedidos más recientes (desempate por `orderId`). Si
 
 ### Disponibilidad y ofertas DSP-01
 
-En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lista ofertas propias vigentes, sin datos de entrega. Aceptar una oferta asigna el pedido mediante ORD, avanza su versión y registra `dispatch.assignment-accepted` v1. El reintento devuelve el mismo `assignmentId`; una oferta vencida o perdedora devuelve `409`. Las rutas v1 de consulta de asignación, recogida, entrega y PIN siguen siendo el contrato objetivo.
+En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lista ofertas propias vigentes, sin datos de entrega. Aceptar una oferta asigna el pedido mediante ORD, avanza su versión y registra `dispatch.assignment-accepted` v1. El reintento devuelve el mismo `assignmentId`; una oferta vencida o perdedora devuelve `409`.
+
+### Recogida y prueba de entrega DSP-02 H1
+
+Con el [perfil `delivery-proof`](../luxurydelivery/dispatch-02.md), el rider consulta su encargo y ejecuta `PICK_UP` y `DELIVER` por asignación. `PICK_UP` requiere `READY`; `DELIVER` requiere `ON_DELIVERY` y el PIN de seis dígitos de esa asignación. La persona propietaria consulta el PIN con `Cache-Control: no-store`; caduca a los treinta minutos de la recogida y se bloquea después de tres fallos. La respuesta del rider y los eventos omiten el PIN. Soporte, incidencias, desasignación v1 y excepciones de entrega quedan fuera de H1.
 
 ### Bandeja de avisos MSG-01
 

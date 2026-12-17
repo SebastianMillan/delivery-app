@@ -615,6 +615,7 @@ paths:
     get:
       operationId: getMyActiveAssignment
       summary: Recuperar el único encargo activo del rider de la sesión
+      description: DSP-02 H1 devuelve solo la asignación vigente del rider titular. El destino se muestra desde la recogida.
       responses:
         '200':
           description: Encargo activo.
@@ -631,7 +632,9 @@ paths:
     get:
       operationId: getAssignment
       summary: Consultar la asignación autenticada de un rider o de su operador
-      description: El destino se entrega solo al rider vigente durante el encargo. Tras revocación el rider anterior no tiene acceso.
+      description: >
+        DSP-02 H1 sirve la asignación del rider titular; el historial completado omite las direcciones.
+        Tras revocación la asignación anterior no es accesible. La consulta por operador queda para un corte posterior.
       responses:
         '200':
           description: Estado y acciones visibles al actor.
@@ -647,7 +650,12 @@ paths:
     post:
       operationId: actOnAssignment
       summary: Operar recogida, entrega o desasignación autorizada
-      description: Recogida requiere pedido READY; entrega requiere PIN o excepción auditada de soporte. Solo se puede desasignar antes de la recogida.
+      description: >
+        DSP-02 H1 admite PICK_UP en READY y DELIVER en ON_DELIVERY con PIN vigente de un uso.
+        expectedVersion es la versión de la asignación: 0 antes de recoger, 1 en ruta y 2 tras entregar.
+        Repetir un comando confirmado con la misma intención recupera la vista actual. La entrega
+        admite tres intentos fallidos por asignación; los reintentos del mismo requestId no suman otro intento.
+        Incidencias, desasignación v1 y la excepción auditada de soporte permanecen en el contrato objetivo.
       requestBody:
         required: true
         content:
@@ -659,6 +667,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Assignment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
@@ -671,6 +680,7 @@ paths:
     get:
       operationId: getDeliveryPin
       summary: Consultar el PIN de recepción del pedido propio en ruta
+      description: El PIN caduca a los treinta minutos de la recogida. Consultarlo no renueva el plazo.
       responses:
         '200':
           description: Código de un solo uso, visible al cliente propietario.

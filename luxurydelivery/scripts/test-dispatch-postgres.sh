@@ -27,4 +27,4 @@ rm "$work/password"
 "$pgbin/pg_ctl" -D "$work/data" -l "$work/postgres.log" \
     -o "-h 127.0.0.1 -p $port -c unix_socket_directories=" -w start
 printf 'PostgreSQL desechable y logs en %s\n' "$work"
-./mvnw -Ddsp01.postgres.tests=true -Dtest=PostgresDispatchTests test
+./mvnw -Ddsp01.postgres.tests=true -Dtest=PostgresDispatchTests,PostgresDeliveryProofTests test

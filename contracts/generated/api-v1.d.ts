@@ -425,7 +425,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recuperar el único encargo activo del rider de la sesión */
+        /**
+         * Recuperar el único encargo activo del rider de la sesión
+         * @description DSP-02 H1 devuelve solo la asignación vigente del rider titular. El destino se muestra desde la recogida.
+         */
         get: operations["getMyActiveAssignment"];
         put?: never;
         post?: never;
@@ -446,7 +449,7 @@ export interface paths {
         };
         /**
          * Consultar la asignación autenticada de un rider o de su operador
-         * @description El destino se entrega solo al rider vigente durante el encargo. Tras revocación el rider anterior no tiene acceso.
+         * @description DSP-02 H1 sirve la asignación del rider titular; el historial completado omite las direcciones. Tras revocación la asignación anterior no es accesible. La consulta por operador queda para un corte posterior.
          */
         get: operations["getAssignment"];
         put?: never;
@@ -470,7 +473,7 @@ export interface paths {
         put?: never;
         /**
          * Operar recogida, entrega o desasignación autorizada
-         * @description Recogida requiere pedido READY; entrega requiere PIN o excepción auditada de soporte. Solo se puede desasignar antes de la recogida.
+         * @description DSP-02 H1 admite PICK_UP en READY y DELIVER en ON_DELIVERY con PIN vigente de un uso. expectedVersion es la versión de la asignación: 0 antes de recoger, 1 en ruta y 2 tras entregar. Repetir un comando confirmado con la misma intención recupera la vista actual. La entrega admite tres intentos fallidos por asignación; los reintentos del mismo requestId no suman otro intento. Incidencias, desasignación v1 y la excepción auditada de soporte permanecen en el contrato objetivo.
          */
         post: operations["actOnAssignment"];
         delete?: never;
@@ -488,7 +491,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Consultar el PIN de recepción del pedido propio en ruta */
+        /**
+         * Consultar el PIN de recepción del pedido propio en ruta
+         * @description El PIN caduca a los treinta minutos de la recogida. Consultarlo no renueva el plazo.
+         */
         get: operations["getDeliveryPin"];
         put?: never;
         post?: never;
@@ -1922,6 +1928,7 @@ export interface operations {
                     "application/json": components["schemas"]["Assignment"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

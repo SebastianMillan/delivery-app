@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -179,6 +180,36 @@ public class DispatchRepository {
                 """).param("order", orderId).param("rider", riderId).query(Boolean.class).single();
     }
 
+    public Optional<Assignment> assignmentForRider(UUID id, long riderId) {
+        return assignment("f.assignment_id = :id AND f.rider_id = :owner", Map.of("id", id, "owner", riderId));
+    }
+
+    public Optional<Assignment> activeAssignmentForRider(long riderId) {
+        return assignment("f.rider_id = :owner AND f.released_at IS NULL", Map.of("owner", riderId));
+    }
+
+    public Optional<Assignment> activeAssignmentForOrder(long orderId) {
+        return assignment("f.order_id = :owner AND f.released_at IS NULL", Map.of("owner", orderId));
+    }
+
+    private Optional<Assignment> assignment(String scope, Map<String, ?> parameters) {
+        return jdbc.sql("""
+                SELECT f.assignment_id, f.order_id, f.rider_id, f.restaurant_id, f.released_at IS NULL AS active
+                FROM dispatch_offer f WHERE f.assignment_id IS NOT NULL AND
+                """ + scope).params(parameters).query((row, i) -> new Assignment(row.getObject("assignment_id", UUID.class),
+                row.getLong("order_id"), row.getLong("rider_id"), row.getLong("restaurant_id"),
+                row.getBoolean("active"))).optional();
+    }
+
+    public boolean protectsLegacyDelivery(long orderId, boolean proofEnabled) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM dispatch_offer f
+                    LEFT JOIN dispatch_delivery_proof p USING (assignment_id)
+                    WHERE f.order_id = :order AND f.assignment_id IS NOT NULL AND f.released_at IS NULL
+                      AND (:enabled OR p.assignment_id IS NOT NULL))
+                """).param("order", orderId).param("enabled", proofEnabled).query(Boolean.class).single();
+    }
+
     private void invalidatePending(String column, long id) {
         // Going offline and accepting on other orders can touch shared offers; take locks in the same order.
         jdbc.sql("""
@@ -204,6 +235,7 @@ public class DispatchRepository {
 
     public record OrderSnapshot(long restaurantId, long version, boolean offerable) {}
     public record Shift(long restaurantId, boolean available) {}
+    public record Assignment(UUID id, long orderId, long riderId, long restaurantId, boolean active) {}
     public record StoredOffer(DispatchOfferDTO offer, long issueOrderVersion, UUID responseRequestId,
                               Long responseOfferVersion) {}
 }

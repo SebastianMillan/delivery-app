@@ -21,7 +21,7 @@ El permiso global de rider permite elegir la sede del turno y no concede acceso 
 - Con `postgres,dispatch`, un `ASSIGN` legado nuevo devuelve `409 order.assignment-via-dispatch`. Actualiza todas las réplicas que escriben pedidos antes de activar el perfil: los binarios anteriores no consultan las reservas de V90. Sin `dispatch`, PostgreSQL conserva el flujo legado y protege las reservas ya activas. La demo H2 conserva su flujo de asignar y reconocer por separado.
 - El `UNASSIGN` legado sigue reservado a administración y solo antes de recoger. Desasignar o cerrar desde cualquier ruta ya autorizada marca `released_at` e invalida las ofertas pendientes del pedido, en la misma transacción. La liberación solo toma el bloqueo del pedido; no intenta adquirir después el de un rider. El historial de la oferta aceptada conserva `assignmentId`; tras desasignar, el rider anterior deja de ver el pedido.
 
-La reasignación operativa se hace liberando primero y emitiendo una oferta nueva con la versión del pedido resultante. Quedan pendientes el comando v1 de desasignación por sede, las colas y las rutas v1 de lectura y acciones de asignación, incluida la recogida y entrega con PIN de DSP-02. El corte conserva las reglas de las rutas legadas de recogida y entrega.
+La reasignación operativa se hace liberando primero y emitiendo una oferta nueva con la versión del pedido resultante. [DSP-02 H1](dispatch-02.md) activa la consulta de asignaciones propias, la recogida y la entrega con PIN en un perfil adicional. Quedan pendientes el comando v1 de desasignación por sede y las colas.
 
 ## Reproducir
 

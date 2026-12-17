@@ -833,7 +833,7 @@
         "status": "ACTIVE",
         "orderState": "ON_DELIVERY",
         "version": 1,
-        "availableActions": ["DELIVER", "FAIL_DELIVERY"],
+        "availableActions": ["DELIVER"],
         "deliveryAddress": {"line": "Calle Ficticia del Cliente 2", "locality": "Sevilla", "postalCode": "41001"}
       }
     }
@@ -846,7 +846,7 @@
     "response": {
       "status": 200,
       "headers": {"Cache-Control": "no-store"},
-      "body": {"pin": "042830", "expiresAt": "2030-01-15T13:00:00Z"}
+      "body": {"pin": "042830", "expiresAt": "2030-01-15T12:52:00Z"}
     }
   },
   {
@@ -877,6 +877,28 @@
     "response": {
       "status": 422,
       "body": {"type": "urn:luxury:problem:delivery:pin-invalid", "title": "PIN inválido", "status": 422, "code": "delivery.pin-invalid", "traceId": "00000000000000000000000000000002"}
+    }
+  },
+  {
+    "name": "rider-expired-pin",
+    "actor": "rider",
+    "operationId": "actOnAssignment",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000037", "expectedVersion": 1, "action": "DELIVER", "pin": "042830"},
+    "response": {
+      "status": 422,
+      "body": {"type": "urn:luxury:problem:delivery:pin-expired", "title": "PIN caducado", "status": 422, "code": "delivery.pin-expired", "traceId": "00000000000000000000000000000002"}
+    }
+  },
+  {
+    "name": "rider-pin-attempts-exhausted",
+    "actor": "rider",
+    "operationId": "actOnAssignment",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000038", "expectedVersion": 1, "action": "DELIVER", "pin": "042830"},
+    "response": {
+      "status": 429,
+      "body": {"type": "urn:luxury:problem:delivery:pin-attempts-exhausted", "title": "Intentos agotados", "status": 429, "code": "delivery.pin-attempts-exhausted", "traceId": "00000000000000000000000000000002"}
     }
   },
   {
