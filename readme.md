@@ -50,7 +50,7 @@ npm --version
 
 ### Compatibilidad de la base
 
-- **API:** Spring Boot 3.5.3 es compatible con Java 21. La línea 3.5 terminó su soporte abierto en junio de 2026 ([política de Spring Boot](https://spring.io/projects/spring-boot#support), [fechas de soporte](https://endoflife.date/spring-boot)). La actualización corresponde a `BASE-05`.
+- **API:** Spring Boot 4.2 y springdoc 3.3 se verifican con Java 21. La migración preserva las rutas de la API anterior y el formato de la huella de checkout.
 - **Interfaces:** [Angular 21 y 22 son líneas soportadas](https://angular.dev/reference/versions). Las versiones fijadas usan TypeScript 5.9 en el panel y 6.0 en la app cliente; Node 24.22.1 satisface los requisitos de ambas.
 - **Capacitor 9:** es una [línea activa](https://capacitorjs.com/docs/main/reference/support-policy) y [requiere Node 24 o superior](https://capacitorjs.com/docs/getting-started/environment-setup). La CI compila la app web; la compilación nativa requiere además el SDK correspondiente.
 
@@ -308,7 +308,7 @@ Los umbrales viven en [`angular.json` del panel](luxurydelivery-frontend/angular
 
 ### Última medición del backend
 
-Resultado de `./mvnw clean verify` del **17 de diciembre de 2026**: **61 pruebas aprobadas**, sin fallos ni omisiones.
+Medición de la base anterior a Spring Boot 4.2 el **17 de diciembre de 2026**: **61 pruebas aprobadas**, sin fallos ni omisiones.
 
 | Métrica JaCoCo | Cubiertas / totales | Cobertura |
 | --- | ---: | ---: |
@@ -318,7 +318,7 @@ Resultado de `./mvnw clean verify` del **17 de diciembre de 2026**: **61 pruebas
 
 El informe se genera localmente en `luxurydelivery/target/site/jacoco/index.html` y `luxurydelivery/target/site/jacoco/jacoco.xml`. Los porcentajes corresponden solo al código Java y representan esa ejecución; `verify` genera el informe sin imponer un umbral de cobertura.
 
-Como comprobación de extremo a extremo, se probó en navegador el flujo de cliente desde Explorar hasta el detalle de un pedido nuevo. También se recorrió por HTTP la aceptación en cocina, la asignación y la entrega.
+Las [pruebas locales de QA](qa/README.md) recorren el panel y la compra simulada en navegador, además de verificar por HTTP la aceptación en cocina, la asignación, la entrega y el reembolso. La CI comprueba también los [contratos objetivo y sus fixtures](contracts/README.md) y ejecuta las [pruebas de Stripe simulado](sandbox/pay-01/README.md).
 
 ## Referencias del repositorio
 

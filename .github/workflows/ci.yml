@@ -22,13 +22,13 @@ jobs:
         working-directory: luxurydelivery
         run: ./mvnw -B -ntp clean verify
 
-  frontend:
+  node:
     name: ${{ matrix.module }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        module: [luxurydelivery-frontend, luxurydelivery-customer-app]
+        module: [luxurydelivery-frontend, luxurydelivery-customer-app, contracts]
     defaults:
       run:
         working-directory: ${{ matrix.module }}
@@ -50,8 +50,16 @@ jobs:
           test "$(node --version)" = "v$(cat .nvmrc)"
           test "$(npm --version)" = "$(cat .npm-version)"
       - run: npm ci
+        if: matrix.module != 'contracts'
       - name: Compilar y comprobar presupuestos de Angular
+        if: matrix.module != 'contracts'
         run: npm run build
       - name: Ejecutar pruebas de la app cliente
         if: matrix.module == 'luxurydelivery-customer-app'
         run: npm test -- --watch=false
+      - name: Validar contratos y fixtures
+        if: matrix.module == 'contracts'
+        run: |
+          npm ci --ignore-scripts
+          npm run check
+          node --test ../sandbox/pay-01/checkout.test.mjs
