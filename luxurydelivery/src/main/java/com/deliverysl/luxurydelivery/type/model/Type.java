@@ -9,6 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Data
@@ -34,7 +35,8 @@ public class Type extends ActivableEntity {
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
-    private List<Restaurant> restaurantList;
+    @Builder.Default
+    private List<Restaurant> restaurantList = new ArrayList<>();
 
     //Metodos helper
 

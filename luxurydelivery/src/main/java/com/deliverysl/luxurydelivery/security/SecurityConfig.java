@@ -1,9 +1,13 @@
 package com.deliverysl.luxurydelivery.security;
 
+import com.deliverysl.luxurydelivery.catalog.controller.CustomerCatalogController;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtAuthenticationFilter;
+import com.deliverysl.luxurydelivery.user.controller.BrowserSessionController;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -26,9 +30,19 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SecurityConfig {
 
+    private static final String[] CATALOG_PATHS = {
+            "/product/**", "/food/**", "/drink/**", "/allergen/**", "/category/**", "/type/**", "/restaurant/**"
+    };
+
     private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+
+    @Value("${app.web.origin:http://localhost:4200}")
+    private String webOrigin;
+
+    @Value("${app.customer.web-origin:http://localhost:4300}")
+    private String customerWebOrigin;
 
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
@@ -37,11 +51,18 @@ public class SecurityConfig {
 
     @Bean
     CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration browser = new CorsConfiguration();
+        browser.setAllowedOrigins(List.of(webOrigin, customerWebOrigin));
+        browser.setAllowCredentials(true);
+        browser.setAllowedHeaders(List.of("Content-Type", "X-Session-Request"));
+        browser.setAllowedMethods(List.of("POST", "OPTIONS"));
+
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(List.of("*"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration(BrowserSessionController.PATH + "/**", browser);
         source.registerCorsConfiguration("/**",configuration);
         return source;
     }
@@ -57,7 +78,14 @@ public class SecurityConfig {
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, CustomerCatalogController.NEARBY_PATH).permitAll()
+                        .requestMatchers("/cart", "/cart/**").hasRole("CLIENT")
+                        .requestMatchers("/orders", "/orders/**").hasAnyRole("CLIENT", "EMPLOYEE", "RIDER", "ADMIN")
+                        .requestMatchers("/admin/**", "/usuario/**", "/client/**", "/employee/**", "/rider/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, CATALOG_PATHS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, CATALOG_PATHS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PATCH, CATALOG_PATHS).hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.DELETE, CATALOG_PATHS).hasRole("ADMIN")
                         .requestMatchers("/auth/**", "/swagger-ui/**", "/api-docs/**", "/h2-console/**", "/error", "/refreshtoken").permitAll()
                         .anyRequest().authenticated()
                 )

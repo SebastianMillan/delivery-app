@@ -1,20 +1,15 @@
 package com.deliverysl.luxurydelivery.user.mapper;
 
-import com.deliverysl.luxurydelivery.order.mapper.OrderMapper;
 import com.deliverysl.luxurydelivery.restaurant.model.Restaurant;
 import com.deliverysl.luxurydelivery.user.dto.CreateEmployeeDTO;
 import com.deliverysl.luxurydelivery.user.dto.EmployeeDTO;
 import com.deliverysl.luxurydelivery.user.model.Employee;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 
 @Component
-@RequiredArgsConstructor
 public class EmployeeMapper {
-
-    private final OrderMapper orderMapper;
 
     public EmployeeDTO toDto(Employee employee){
         return new EmployeeDTO(

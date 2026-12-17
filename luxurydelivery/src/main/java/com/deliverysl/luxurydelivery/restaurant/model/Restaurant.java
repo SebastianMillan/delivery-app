@@ -35,6 +35,9 @@ public class Restaurant extends ActivableEntity {
     private String description;
     private String phone;
 
+    @Embedded
+    private RestaurantDelivery delivery;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "type_id")
     private Type type;

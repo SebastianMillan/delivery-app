@@ -1,91 +1,43 @@
 package com.deliverysl.luxurydelivery.orderline.controller;
 
-import com.deliverysl.luxurydelivery.order.model.Order;
 import com.deliverysl.luxurydelivery.order.service.OrderService;
-import com.deliverysl.luxurydelivery.orderline.dto.CreateOrderlineDTO;
 import com.deliverysl.luxurydelivery.orderline.dto.OrderlineDTO;
-import com.deliverysl.luxurydelivery.orderline.mapper.OrderlineMapper;
-import com.deliverysl.luxurydelivery.orderline.model.Orderline;
+import com.deliverysl.luxurydelivery.orderline.exception.OrderlineNotFoundException;
+import com.deliverysl.luxurydelivery.user.model.User;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
 @RestController
+@RequestMapping("/orders/{orderId:[0-9]+}/orderline")
+@SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
-@RequestMapping("orders/{orderId}/orderline")
 public class OrderlineController implements OrderlineControllerSwagger {
 
-    private final OrderService orderService;
-    private final OrderlineMapper orderlineMapper;
+    private final OrderService orders;
 
+    @Override
     @GetMapping
-    @Override
-    public ResponseEntity<List<OrderlineDTO>> findAll(@PathVariable Long orderId) {
-
-        Order order = orderService.findByIdOrThrow(orderId);
-
-        List<Orderline> orderlineList = order.getOrderlineList();
-
-        return orderlineList.isEmpty() ?
-                ResponseEntity.noContent().build() :
-                ResponseEntity.ok(orderlineList.stream().map(orderlineMapper::toDto).toList());
-
+    public List<OrderlineDTO> findAll(@AuthenticationPrincipal User actor, @PathVariable Long orderId) {
+        return orders.get(actor, orderId).orderlineDTOList();
     }
 
-    @GetMapping("/{orderlineId}")
     @Override
-    public ResponseEntity<OrderlineDTO> findById(@PathVariable Long orderId,@PathVariable Long orderlineId) {
-
-        Orderline orderline = orderService.getOneOrderline(orderId,orderlineId);
-        return ResponseEntity.ok(orderlineMapper.toDto(orderline));
-    }
-
-    @PostMapping
-    @Override
-    public ResponseEntity<OrderlineDTO> create(@PathVariable Long orderId,@RequestBody CreateOrderlineDTO createOrderlineDTO) {
-
-        Orderline orderline = orderService.addOrderLine(orderId,createOrderlineDTO);
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(orderlineMapper.toDto(orderline));
-    }
-
-    @PutMapping("/{orderlineId}")
-    @Override
-    public ResponseEntity<OrderlineDTO> edit(@PathVariable Long orderId,@PathVariable Long orderlineId,@RequestBody CreateOrderlineDTO createOrderlineDTO) {
-
-        Orderline orderline = orderService.editOrdeline(orderId,orderlineId,createOrderlineDTO);
-
-        return ResponseEntity.ok(orderlineMapper.toDto(orderline));
-    }
-
-    @DeleteMapping("/{orderlineId}")
-    @Override
-    public ResponseEntity<?> deactive(@PathVariable Long orderId,@PathVariable Long orderlineId) {
-        orderService.deactiveOrderLineById(orderId,orderlineId);
-        return ResponseEntity.noContent().build();
-    }
-
-    /*@PatchMapping("/{orderlineId:[0-9]+}/toggle")
-    @Override
-    public ResponseEntity<OrderlineDTO> toggle(@PathVariable Long orderId,@PathVariable Long orderlineId) {
-        return ResponseEntity.ok(orderlineMapper.toDto(orderService.toggleOrderline(orderId,orderlineId)));
-    }*/
-
     @GetMapping("/enable")
-    @Override
-    public ResponseEntity<List<OrderlineDTO>> findByAllOrderlinesActiveTrue(@PathVariable Long orderId) {
-        List<Orderline> orderlineList = orderService.findByAllOrderlinesActiveTrue(orderId);
-
-        return orderlineList.isEmpty() ?
-                ResponseEntity.noContent().build() :
-                ResponseEntity.ok(orderlineList.stream()
-                        .map(orderlineMapper::toDto)
-                        .toList());
+    public List<OrderlineDTO> findActive(@AuthenticationPrincipal User actor, @PathVariable Long orderId) {
+        return findAll(actor, orderId).stream().filter(OrderlineDTO::active).toList();
     }
 
+    @Override
+    @GetMapping("/{lineId:[0-9]+}")
+    public OrderlineDTO findById(@AuthenticationPrincipal User actor, @PathVariable Long orderId, @PathVariable Long lineId) {
+        return findAll(actor, orderId).stream().filter(line -> lineId.equals(line.id())).findFirst()
+                .orElseThrow(() -> new OrderlineNotFoundException(lineId));
+    }
 }

@@ -1,6 +1,9 @@
 package com.deliverysl.luxurydelivery.user.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 public record LoginRequest(
-        String username,
-        String password
+        @NotBlank @Size(max = 255) String username,
+        @NotBlank @Size(max = 255) String password
 ) {}

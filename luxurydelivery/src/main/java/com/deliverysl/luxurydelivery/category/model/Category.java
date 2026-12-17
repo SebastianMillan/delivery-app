@@ -9,6 +9,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.util.ArrayList;
 import java.util.List;
 
 @Data
@@ -47,7 +48,8 @@ public class Category extends ActivableEntity {
             cascade = CascadeType.ALL,
             orphanRemoval = true
     )
-    private List<Product> productList;
+    @Builder.Default
+    private List<Product> productList = new ArrayList<>();
 
     //Metodos Helper
     public void addProduct(Product product){

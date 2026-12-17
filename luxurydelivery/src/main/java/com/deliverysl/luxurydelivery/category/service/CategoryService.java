@@ -31,7 +31,9 @@ public class CategoryService extends BaseServiceImpl<Category,Long> {
     public Category create (CategoryCreateDTO categoryCreateDTO){
 
         Restaurant restaurant = restaurantService.findByIdOrThrow(categoryCreateDTO.idRestaurant());
-        return categoryMapper.toEntity(categoryCreateDTO,restaurant);
+        Category category = categoryMapper.toEntity(categoryCreateDTO, restaurant);
+        restaurant.addCategory(category);
+        return save(category);
     }
 
     @Transactional

@@ -1,13 +1,13 @@
 package com.deliverysl.luxurydelivery.security.jwt.access;
 
+import com.deliverysl.luxurydelivery.security.jwt.refresh.RefreshTokenRepository;
+import com.deliverysl.luxurydelivery.user.exception.UserNotFoundException;
 import com.deliverysl.luxurydelivery.user.model.User;
 import com.deliverysl.luxurydelivery.user.service.UserService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,20 +19,24 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
+import java.time.Instant;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final UserService userService;
     private final JwtProvider jwtProvider;
+    private final RefreshTokenRepository sessions;
     private final HandlerExceptionResolver resolver;
     private final WebAuthenticationDetailsSource webAuthenticationDetailsSource = new WebAuthenticationDetailsSource();
 
     public JwtAuthenticationFilter(UserService userService,
                                    JwtProvider jwtProvider,
+                                   RefreshTokenRepository sessions,
                                    @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) {
         this.userService = userService;
         this.jwtProvider = jwtProvider;
+        this.sessions = sessions;
         this.resolver = resolver;
     }
 
@@ -40,9 +44,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         try {
             String token = getJwtTokenFromRequest(request);
-            if (StringUtils.hasText(token) && jwtProvider.validateToken(token)) {
-                long userId = jwtProvider.getUserIdFromJwtToken(token);
-                User user = userService.findByIdOrThrow(userId);
+            if (StringUtils.hasText(token)) {
+                var identity = jwtProvider.readAccessToken(token);
+                if (identity.sessionId() != null
+                        && !sessions.existsByIdAndUserIdAndExpiryDateAfter(identity.sessionId(), identity.userId(), Instant.now())) {
+                    throw new JwtTokenException("Session is no longer active");
+                }
+                User user = userService.findByIdOrThrow(identity.userId());
+                if (!user.isEnabled() || !user.isAccountNonLocked() || !user.isAccountNonExpired()
+                        || !user.isCredentialsNonExpired()) {
+                    throw new JwtTokenException("Account is no longer active");
+                }
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(
                                 user,
@@ -54,8 +66,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             }
             filterChain.doFilter(request, response);
-        } catch (JwtTokenException ex) {
-            resolver.resolveException(request, response, null, ex);
+        } catch (JwtTokenException | UserNotFoundException ex) {
+            resolver.resolveException(request, response, null, new JwtTokenException("Session is no longer active"));
         }
     }
 

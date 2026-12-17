@@ -3,10 +3,12 @@ package com.deliverysl.luxurydelivery.error;
 import com.deliverysl.luxurydelivery.allergen.exception.AllergenNotFoundException;
 import com.deliverysl.luxurydelivery.category.exception.CategoryNotFoundException;
 import com.deliverysl.luxurydelivery.order.exception.OrderNotFoundException;
+import com.deliverysl.luxurydelivery.order.exception.OrderWorkflowException;
 import com.deliverysl.luxurydelivery.orderline.exception.OrderlineNotFoundException;
 import com.deliverysl.luxurydelivery.product.exception.ProductNotFoundException;
 import com.deliverysl.luxurydelivery.restaurant.exception.ProtectedRestaurantException;
 import com.deliverysl.luxurydelivery.restaurant.exception.RestaurantNotFoundException;
+import com.deliverysl.luxurydelivery.security.jwt.access.JwtTokenException;
 import com.deliverysl.luxurydelivery.type.exception.ProtectedTypeException;
 import com.deliverysl.luxurydelivery.type.exception.TypeNotFoundException;
 import com.deliverysl.luxurydelivery.user.exception.PasswordNotMatchException;
@@ -17,7 +19,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -37,20 +42,42 @@ public class GlobalExceptionHandler {
     //@Value("${app.error.base-url:http://localhost:8080}")
     private String errorBaseUrl;
 
+    @ExceptionHandler(JwtTokenException.class)
+    public ProblemDetail handleInvalidSession() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "La sesión no está disponible.");
+    }
+
     @ExceptionHandler({Exception.class, RuntimeException.class})
-    public ProblemDetail handleUnexpected(Exception ex, HttpServletRequest req) {
+    public ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest req) {
+        if (ex instanceof ErrorResponse error) {
+            return ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders()).body(error.getBody());
+        }
         log.error("Error inesperado en {}: {}", req.getRequestURI(), ex.getMessage(), ex);
 
         ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
         problem.setTitle("Error interno del servidor");
         problem.setDetail("Ha ocurrido un error inesperado. Inténtalo más tarde.");
         enrich(problem, req, "error_interno");
+        return ResponseEntity.of(problem).build();
+    }
+
+    @ExceptionHandler(OrderWorkflowException.class)
+    public ProblemDetail handleOrderWorkflow(OrderWorkflowException ex, HttpServletRequest req) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        enrich(problem, req, ex.getCode());
+        return problem;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadableBody(HttpServletRequest req) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "El cuerpo de la petición no es válido.");
+        enrich(problem, req, "request.invalid-body");
         return problem;
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class})
     public ProblemDetail handleMethodArgumentNotValid(MethodArgumentNotValidException ex,HttpServletRequest req){
-        log.warn("400 Bad Request {} - {}",req.getRequestURI(),ex.getMessage());
+        log.warn("400 Bad Request {} - {} validation errors", req.getRequestURI(), ex.getErrorCount());
 
         //Extrae errores campo a campo
         Map<String, List<String>> fieldErrors = ex.getBindingResult().getFieldErrors().stream()

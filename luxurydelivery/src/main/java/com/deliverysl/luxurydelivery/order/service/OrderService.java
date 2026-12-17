@@ -1,168 +1,308 @@
 package com.deliverysl.luxurydelivery.order.service;
 
-import com.deliverysl.luxurydelivery.utils.ActivableEntity;
-import com.deliverysl.luxurydelivery.order.dto.CreateOrderDTO;
-import com.deliverysl.luxurydelivery.order.dto.EditOrderDto;
+import com.deliverysl.luxurydelivery.order.dto.OrderCommand;
+import com.deliverysl.luxurydelivery.order.dto.OrderDTO;
 import com.deliverysl.luxurydelivery.order.exception.OrderNotFoundException;
+import com.deliverysl.luxurydelivery.order.exception.OrderWorkflowException;
 import com.deliverysl.luxurydelivery.order.mapper.OrderMapper;
 import com.deliverysl.luxurydelivery.order.model.Order;
+import com.deliverysl.luxurydelivery.order.model.OrderAction;
+import com.deliverysl.luxurydelivery.order.model.OrderEvent;
+import com.deliverysl.luxurydelivery.order.model.PaymentStatus;
 import com.deliverysl.luxurydelivery.order.model.StateOrder;
 import com.deliverysl.luxurydelivery.order.repository.OrderRepository;
-import com.deliverysl.luxurydelivery.orderline.dto.CreateOrderlineDTO;
-import com.deliverysl.luxurydelivery.orderline.exception.OrderlineNotFoundException;
-import com.deliverysl.luxurydelivery.orderline.model.Orderline;
-import com.deliverysl.luxurydelivery.orderline.repository.OrderlineRepository;
-import com.deliverysl.luxurydelivery.orderline.service.OrderlineService;
-import com.deliverysl.luxurydelivery.user.exception.UserNotFoundException;
 import com.deliverysl.luxurydelivery.user.model.Client;
 import com.deliverysl.luxurydelivery.user.model.Employee;
 import com.deliverysl.luxurydelivery.user.model.Rider;
-import com.deliverysl.luxurydelivery.user.service.ClientService;
-import com.deliverysl.luxurydelivery.user.service.EmployeeService;
-import com.deliverysl.luxurydelivery.user.service.RiderService;
-import com.deliverysl.luxurydelivery.utils.BaseServiceImpl;
-import jakarta.transaction.Transactional;
+import com.deliverysl.luxurydelivery.user.model.User;
+import com.deliverysl.luxurydelivery.user.model.UserRole;
+import com.deliverysl.luxurydelivery.user.repository.RiderRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
-public class OrderService extends BaseServiceImpl<Order,Long> {
+public class OrderService {
 
-    private final OrderlineService orderlineService;
-    private final EmployeeService employeeService;
-    private final ClientService clientService;
-    private final RiderService riderService;
-    private final OrderMapper orderMapper;
+    private static final List<StateOrder> CLOSED_STATES = Arrays.stream(StateOrder.values())
+            .filter(StateOrder::isClosed).toList();
 
-    public Order findByIdOrThrow(Long id){
-        return findOptionalById(id)
-                .orElseThrow(() -> new OrderNotFoundException(id));
+    private final OrderRepository orders;
+    private final RiderRepository riders;
+    private final OrderMapper mapper;
+
+    @Transactional(readOnly = true)
+    public OrderDTO get(User actor, Long orderId) {
+        Scope scope = scopeOf(actor);
+        Order order = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        requireVisible(order, scope);
+        return detail(order, scope, Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderDTO.Summary> list(User actor, StateOrder state, boolean activeOnly, int page, int size) {
+        Scope scope = scopeOf(actor);
+        Instant now = Instant.now();
+        return orders.findVisible(scope.role() == UserRole.ADMIN,
+                        scope.role() == UserRole.CLIENT ? scope.id() : null, scope.restaurantId(),
+                        scope.role() == UserRole.RIDER ? scope.id() : null, state, activeOnly,
+                        PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createDate", "id")))
+                .map(order -> mapper.toSummary(order, scope.role(), now));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<OrderDTO.Summary> currentForCustomer(User actor) {
+        Scope scope = scopeOf(actor);
+        if (scope.role() != UserRole.CLIENT) {
+            throw forbidden();
+        }
+        return orders.findFirstByClientIdAndActiveTrueAndStateOrderNotInOrderByCreateDateDescIdDesc(
+                        scope.id(), CLOSED_STATES)
+                .map(order -> mapper.toSummary(order, scope.role(), Instant.now()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderDTO.DispatchRider> dispatchRiders(User actor) {
+        if (scopeOf(actor).role() != UserRole.ADMIN) {
+            throw forbidden();
+        }
+        return riders.findAllByActiveTrue().stream().filter(this::canDeliver)
+                .map(rider -> new OrderDTO.DispatchRider(rider.getId(), rider.getName() + " " + rider.getSurnames()))
+                .sorted(Comparator.comparing(OrderDTO.DispatchRider::name))
+                .toList();
     }
 
     @Transactional
-    public Order create(CreateOrderDTO createOrderDTO){
+    public OrderDTO act(User actor, Long orderId, OrderCommand command) {
+        Scope scope = scopeOf(actor);
+        Order order = orders.findForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
+        requireVisible(order, scope);
 
-        Employee employee = employeeService.findOptionalById(createOrderDTO.idEmployee())
-                .orElseThrow(() -> new UserNotFoundException(createOrderDTO.idEmployee()));
-
-        Client client = clientService.findOptionalById(createOrderDTO.idClient())
-                .orElseThrow(() -> new UserNotFoundException(createOrderDTO.idEmployee()));
-
-        Rider rider = riderService.findOptionalById(createOrderDTO.idRider())
-                .orElseThrow(() -> new UserNotFoundException(createOrderDTO.idRider()));
-
-
-        Order order = orderMapper.toEntity(createOrderDTO,employee,client,rider);
-        order.setStateOrder(StateOrder.PENDING); // Estado inicial del pedido
-        order.setCreateDate(LocalDateTime.now());
-
-        for (CreateOrderlineDTO createOrderlineDTO: createOrderDTO.orderlineDTOList()){
-            Orderline orderline = orderlineService.create(createOrderlineDTO);
-            order.addOrderline(orderline);
+        OrderAction action = command.action();
+        if (!roleAllows(action, scope.role())) {
+            throw forbidden();
+        }
+        String reason = command.reason() == null || command.reason().isBlank() ? null : command.reason().strip();
+        validateCommand(command, reason);
+        Instant now = Instant.now();
+        OrderEvent previous = order.getHistory().stream()
+                .filter(event -> command.requestId().equals(event.getRequestId()) && scope.id().equals(event.getActorId()))
+                .findFirst().orElse(null);
+        if (previous != null) {
+            if (!matches(previous, command, reason)) {
+                throw conflict("order.request-id-reused", "Ya se usó ese identificador para otra acción.");
+            }
+            return detail(order, scope, now);
         }
 
-        order.calculateTotal();
-        return save(order);
+        if (order.getVersion() != command.expectedVersion()) {
+            throw conflict("order.stale-version", "El pedido ha cambiado. Actualiza el detalle antes de continuar.");
+        }
+        if (!stateAllows(order, action, scope.role())) {
+            throw conflict("order.invalid-transition", "Esta acción no está disponible en la situación actual del pedido.");
+        }
+
+        Long riderBefore = order.getRider() == null ? null : order.getRider().getId();
+        apply(order, scope, command, reason, now);
+        order.addEvent(OrderEvent.builder()
+                .action(action).stateAfter(order.getStateOrder()).paymentAfter(order.getPaymentStatus())
+                .occurredAt(now).actorRole(scope.role()).actorId(scope.id())
+                .riderId(action == OrderAction.ASSIGN ? command.riderId() : riderBefore)
+                .requestId(command.requestId()).expectedVersion(command.expectedVersion())
+                .reason(reason).delayMinutes(command.delayMinutes()).build());
+        orders.flush();
+        return detail(order, scope, now);
     }
 
-    @Transactional
-    public Order edit(Long idOrder, EditOrderDto editOrderDTO){
-
-        Order order = findByIdOrThrow(idOrder);
-        Employee employee = employeeService.findOptionalById(editOrderDTO.idEmployee())
-                .orElseThrow(() -> new UserNotFoundException(editOrderDTO.idEmployee()));
-        Client client = clientService.findOptionalById(editOrderDTO.idClient())
-                .orElseThrow(() -> new UserNotFoundException(editOrderDTO.idClient()));
-        Rider rider = riderService.findOptionalById(editOrderDTO.idRider())
-                .orElseThrow(() -> new UserNotFoundException(editOrderDTO.idRider()));
-
-        order.calculateTotal();
-        order.setStateOrder(StateOrder.valueOf(editOrderDTO.stateOrder()));
-        //order.setCreateDate(LocalDateTime.now());
-        order.setClient(client);
-        order.setRider(rider);
-        order.setEmployee(employee);
-        return save(order);
+    private void apply(Order order, Scope scope, OrderCommand command, String reason, Instant now) {
+        switch (command.action()) {
+            case ACCEPT -> {
+                order.setEmployee((Employee) scope.user());
+                order.setPaymentStatus(PaymentStatus.CAPTURED);
+                order.setStateOrder(StateOrder.IN_KITCHEN);
+            }
+            case REJECT, CANCEL -> close(order, StateOrder.CANCELLED);
+            case MARK_READY -> order.setStateOrder(StateOrder.READY);
+            case ASSIGN -> {
+                Rider rider = riders.findById(command.riderId())
+                        .filter(this::canDeliver)
+                        .orElseThrow(() -> conflict("order.rider-unavailable", "Ese repartidor no está disponible."));
+                if (order.getRider() != null && rider.getId().equals(order.getRider().getId())) {
+                    throw conflict("order.rider-already-assigned", "El pedido ya tiene asignado ese repartidor.");
+                }
+                order.setRider(rider);
+                order.setRiderAcceptedAt(null);
+            }
+            case UNASSIGN -> {
+                order.setRider(null);
+                order.setRiderAcceptedAt(null);
+            }
+            case ACKNOWLEDGE_ASSIGNMENT -> order.setRiderAcceptedAt(now);
+            case PICK_UP -> order.setStateOrder(StateOrder.ON_DELIVERY);
+            case DELIVER -> order.setStateOrder(StateOrder.DELIVERED);
+            case REPORT_INCIDENT -> order.setOpenIncident(reason);
+            case RESOLVE_INCIDENT -> order.setOpenIncident(null);
+            case FAIL_DELIVERY -> close(order, StateOrder.NOT_DELIVERED);
+            case DELAY -> {
+                Instant from = order.getEstimatedFrom().plus(command.delayMinutes(), ChronoUnit.MINUTES);
+                Instant until = order.getEstimatedUntil().plus(command.delayMinutes(), ChronoUnit.MINUTES);
+                if (!until.isAfter(now)) {
+                    throw conflict("order.estimate-expired", "La nueva estimación debe quedar en el futuro.");
+                }
+                order.setEstimatedFrom(from);
+                order.setEstimatedUntil(until);
+            }
+            case CONFIRM_REFUND -> order.setPaymentStatus(PaymentStatus.REFUNDED);
+            case CREATED -> throw forbidden();
+        }
     }
 
-    @Transactional
-    public Orderline addOrderLine(Long idOrder,CreateOrderlineDTO createOrderlineDTO){
-
-        Order order = findByIdOrThrow(idOrder);
-        Orderline orderline = orderlineService.create(createOrderlineDTO);
-        order.addOrderline(orderline);
-        orderlineService.save(orderline);
-        order.calculateTotal();
-        save(order);
-
-        return orderline;
-
+    private void close(Order order, StateOrder finalState) {
+        order.setStateOrder(finalState);
+        order.setOpenIncident(null);
+        if (order.getPaymentStatus() == PaymentStatus.AUTHORIZED) {
+            order.setPaymentStatus(PaymentStatus.RELEASED);
+        } else if (order.getPaymentStatus() == PaymentStatus.CAPTURED) {
+            order.setPaymentStatus(PaymentStatus.REFUND_PENDING);
+        }
     }
 
-    @Transactional
-    public void deactiveOrderLineById(Long idOrder, Long idOrderline){
-
-        Order order = findByIdOrThrow(idOrder);
-        Orderline orderline = orderlineService.findByOrIdThrow(idOrderline);
-        order.removeOrderline(orderline);
-        order.calculateTotal();
-        deactivate(idOrderline);
-        save(order);
-
+    private boolean roleAllows(OrderAction action, UserRole role) {
+        return switch (action) {
+            case ACCEPT, REJECT, MARK_READY -> role == UserRole.EMPLOYEE;
+            case ASSIGN, UNASSIGN, RESOLVE_INCIDENT, FAIL_DELIVERY, CONFIRM_REFUND -> role == UserRole.ADMIN;
+            case ACKNOWLEDGE_ASSIGNMENT, PICK_UP, DELIVER -> role == UserRole.RIDER;
+            case CANCEL -> role == UserRole.CLIENT || role == UserRole.ADMIN;
+            case DELAY -> role == UserRole.EMPLOYEE || role == UserRole.ADMIN;
+            case REPORT_INCIDENT -> role != UserRole.CLIENT;
+            case CREATED -> false;
+        };
     }
 
-    @Transactional
-    public Orderline editOrdeline(Long idOrder,Long idOrderline,CreateOrderlineDTO createOrderlineDTO){
-
-        Order order = findByIdOrThrow(idOrder);
-        Orderline editOrderline = order.getOrderlineList()
-                .stream().filter(ol->idOrderline.equals(ol.getId()))
-                .findFirst()
-                .orElseThrow(()->new OrderlineNotFoundException(idOrderline));
-
-        orderlineService.edit(createOrderlineDTO,idOrderline);
-        order.calculateTotal();
-        save(order);
-
-        return editOrderline;
-
+    private boolean stateAllows(Order order, OrderAction action, UserRole role) {
+        StateOrder state = order.getStateOrder();
+        boolean assigned = order.getRider() != null;
+        boolean acknowledged = order.getRiderAcceptedAt() != null;
+        boolean incident = order.getOpenIncident() != null;
+        boolean beforePickup = !state.isClosed() && state != StateOrder.ON_DELIVERY;
+        return switch (action) {
+            case ACCEPT -> state == StateOrder.PENDING && order.getPaymentStatus() == PaymentStatus.AUTHORIZED && !incident;
+            case REJECT -> state == StateOrder.PENDING;
+            case MARK_READY -> state == StateOrder.IN_KITCHEN && !incident;
+            case ASSIGN -> state == StateOrder.IN_KITCHEN || state == StateOrder.READY;
+            case UNASSIGN -> beforePickup && assigned;
+            case ACKNOWLEDGE_ASSIGNMENT -> beforePickup && assigned && !acknowledged;
+            case PICK_UP -> state == StateOrder.READY && acknowledged && !incident;
+            case DELIVER -> state == StateOrder.ON_DELIVERY && !incident;
+            case CANCEL -> role == UserRole.CLIENT ? state == StateOrder.PENDING : beforePickup;
+            case REPORT_INCIDENT -> !state.isClosed() && !incident
+                    && (role != UserRole.EMPLOYEE || beforePickup);
+            case RESOLVE_INCIDENT -> !state.isClosed() && incident;
+            case FAIL_DELIVERY -> state == StateOrder.ON_DELIVERY && incident;
+            case DELAY -> !state.isClosed() && order.getEstimatedUntil() != null
+                    && (role == UserRole.ADMIN || beforePickup);
+            case CONFIRM_REFUND -> state.isClosed() && order.getPaymentStatus() == PaymentStatus.REFUND_PENDING;
+            case CREATED -> false;
+        };
     }
 
-
-    public Orderline getOneOrderline(Long idOrder,Long idOrderline){
-        Order order = findByIdOrThrow(idOrder);
-
-        return order.getOrderlineList().stream().filter(ol->idOrderline.equals(ol.getId()))
-                .findFirst()
-                .orElseThrow(()->new OrderlineNotFoundException(idOrderline));
-
+    private void validateCommand(OrderCommand command, String reason) {
+        boolean needsReason = switch (command.action()) {
+            case REJECT, CANCEL, REPORT_INCIDENT, RESOLVE_INCIDENT, FAIL_DELIVERY, DELAY, UNASSIGN -> true;
+            default -> false;
+        };
+        if (needsReason && reason == null) {
+            throw badCommand("Indica el motivo de la acción.");
+        }
+        if ((command.action() == OrderAction.ASSIGN) != (command.riderId() != null)) {
+            throw badCommand("Indica el repartidor únicamente al asignar.");
+        }
+        if ((command.action() == OrderAction.DELAY) != (command.delayMinutes() != null)) {
+            throw badCommand("Indica los minutos únicamente al registrar un retraso.");
+        }
     }
 
-    /*@Transactional
-    public Orderline toggleOrderline(Long idOrder,Long idOrderline){
+    private boolean matches(OrderEvent event, OrderCommand command, String reason) {
+        return event.getAction() == command.action()
+                && Objects.equals(event.getExpectedVersion(), command.expectedVersion())
+                && Objects.equals(event.getReason(), reason)
+                && Objects.equals(event.getDelayMinutes(), command.delayMinutes())
+                && (command.action() != OrderAction.ASSIGN || Objects.equals(event.getRiderId(), command.riderId()));
+    }
 
-        Order order = findByIdOrThrow(idOrder);
+    private OrderDTO detail(Order order, Scope scope, Instant now) {
+        List<OrderAction> actions = Arrays.stream(OrderAction.values())
+                .filter(action -> roleAllows(action, scope.role()) && stateAllows(order, action, scope.role()))
+                .toList();
+        return mapper.toDto(order, scope.role(), scope.id(), actions, now);
+    }
 
-        Orderline orderline = order.getOrderlineList()
-                .stream()
-                .filter(ol -> idOrderline.equals(ol.getId()))
-                .findFirst()
-                .orElseThrow(() -> new OrderlineNotFoundException(idOrderline));
+    private boolean canDeliver(Rider rider) {
+        return rider.isEnabled() && rider.isAccountNonLocked() && rider.isAccountNonExpired()
+                && rider.isCredentialsNonExpired() && rider.getRoles() != null && rider.getRoles().contains(UserRole.RIDER);
+    }
 
-        deactivate(orderline.getId());
+    private Scope scopeOf(User user) {
+        if (user != null && user.getRoles() != null) {
+            var roles = user.getRoles();
+            if (roles.contains(UserRole.ADMIN)) {
+                return new Scope(user, UserRole.ADMIN, null);
+            }
+            if (roles.contains(UserRole.CLIENT) && user instanceof Client) {
+                return new Scope(user, UserRole.CLIENT, null);
+            }
+            if (roles.contains(UserRole.EMPLOYEE) && user instanceof Employee employee
+                    && employee.getRestaurant() != null) {
+                return new Scope(user, UserRole.EMPLOYEE, employee.getRestaurant().getId());
+            }
+            if (roles.contains(UserRole.RIDER) && user instanceof Rider) {
+                return new Scope(user, UserRole.RIDER, null);
+            }
+        }
+        throw forbidden();
+    }
 
-        save(order);
+    private void requireVisible(Order order, Scope scope) {
+        boolean visible = switch (scope.role()) {
+            case ADMIN -> true;
+            case CLIENT -> order.getClient() != null && scope.id().equals(order.getClient().getId());
+            case EMPLOYEE -> order.getRestaurant() != null && scope.restaurantId().equals(order.getRestaurant().getId());
+            case RIDER -> order.getRider() != null && scope.id().equals(order.getRider().getId());
+        };
+        if (!visible) {
+            throw new OrderNotFoundException(order.getId());
+        }
+    }
 
-        return  orderline;
-    }*/
+    private OrderWorkflowException badCommand(String message) {
+        return new OrderWorkflowException(HttpStatus.BAD_REQUEST, "order.invalid-action", message);
+    }
 
-    public List<Orderline> findByAllOrderlinesActiveTrue(Long idOrder){
-        Order order = findByIdOrThrow(idOrder);
+    private OrderWorkflowException forbidden() {
+        return new OrderWorkflowException(HttpStatus.FORBIDDEN, "order.action-forbidden",
+                "Tu cuenta no puede realizar esta acción.");
+    }
 
-        return order.getOrderlineList().stream().filter(ActivableEntity::isActive).toList();
+    private OrderWorkflowException conflict(String code, String message) {
+        return new OrderWorkflowException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private record Scope(User user, UserRole role, Long restaurantId) {
+        Long id() {
+            return user.getId();
+        }
     }
 }

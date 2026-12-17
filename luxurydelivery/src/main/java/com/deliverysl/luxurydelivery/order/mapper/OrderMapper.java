@@ -1,93 +1,96 @@
 package com.deliverysl.luxurydelivery.order.mapper;
 
-import com.deliverysl.luxurydelivery.order.dto.CreateOrderDTO;
-import com.deliverysl.luxurydelivery.order.dto.EditOrderDto;
+import com.deliverysl.luxurydelivery.order.dto.OrderCart;
 import com.deliverysl.luxurydelivery.order.dto.OrderDTO;
 import com.deliverysl.luxurydelivery.order.model.Order;
+import com.deliverysl.luxurydelivery.order.model.OrderAction;
+import com.deliverysl.luxurydelivery.order.model.OrderEvent;
 import com.deliverysl.luxurydelivery.order.model.StateOrder;
-import com.deliverysl.luxurydelivery.orderline.mapper.OrderlineMapper;
-import com.deliverysl.luxurydelivery.user.model.Client;
-import com.deliverysl.luxurydelivery.user.model.Employee;
-import com.deliverysl.luxurydelivery.user.model.Rider;
-import lombok.RequiredArgsConstructor;
+import com.deliverysl.luxurydelivery.orderline.dto.OrderlineDTO;
+import com.deliverysl.luxurydelivery.orderline.model.Orderline;
+import com.deliverysl.luxurydelivery.user.model.UserRole;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
 
 @Component
-@RequiredArgsConstructor
 public class OrderMapper {
 
-    private final OrderlineMapper orderlineMapper;
+    private static final EnumSet<OrderAction> CUSTOMER_HISTORY = EnumSet.of(
+            OrderAction.CREATED, OrderAction.ACCEPT, OrderAction.REJECT, OrderAction.MARK_READY,
+            OrderAction.PICK_UP, OrderAction.DELIVER, OrderAction.CANCEL, OrderAction.FAIL_DELIVERY,
+            OrderAction.DELAY, OrderAction.CONFIRM_REFUND
+    );
 
-    public OrderDTO toDto(Order order){
+    public OrderDTO toDto(Order order, UserRole role, Long actorId, List<OrderAction> actions, Instant now) {
+        boolean admin = role == UserRole.ADMIN;
+        boolean rider = role == UserRole.RIDER;
+        boolean riderHandling = rider && !order.getStateOrder().isClosed();
+        boolean showRiderDestination = riderHandling && order.getRiderAcceptedAt() != null;
+        boolean showAddress = admin || role == UserRole.CLIENT || showRiderDestination;
+        var address = showAddress && order.getDeliveryStreet() != null
+                ? new OrderCart.Address(order.getDeliveryStreet(), order.getDeliveryCity(), order.getDeliveryPostalCode(),
+                order.getDeliveryInstructions()) : null;
+        var history = order.getHistory().stream()
+                .filter(event -> role != UserRole.CLIENT || CUSTOMER_HISTORY.contains(event.getAction()))
+                .map(event -> event(event, admin, actorId))
+                .toList();
+
         return new OrderDTO(
-                order.getId(),
-                order.getStateOrder().name(),
-                order.getCreateDate(),
-                order.getOrderlineList().stream()
-                        .map(orderlineMapper::toDto)
-                        .toList(),
-                order.getTotal(),
-                order.getEmployee().getName(),
-                order.getClient().getName(),
-                order.getRider().getName(),
-                order.isActive()
-        );
-
-    }
-
-    public Order toEntity(OrderDTO orderDTO, Employee employee, Client client, Rider rider){
-
-        return Order.builder()
-                .id(orderDTO.id())
-                .createDate(orderDTO.dateTime())
-                .total(orderDTO.total())
-                .orderlineList(new ArrayList<>())
-                .employee(employee)
-                .client(client)
-                .rider(rider)
-                .build();
-
-    }
-
-    public CreateOrderDTO createOrderDTO(Order order){
-        return new CreateOrderDTO(
-                order.getOrderlineList().stream()
-                        .map(orderlineMapper::toCreateDto)
-                        .toList(),
-                order.getEmployee().getId(),
-                order.getClient().getId(),
-                order.getRider().getId()
+                order.getId(), order.getStateOrder(), order.getCreateDate(),
+                order.getOrderlineList().stream().map(line -> line(line, rider)).toList(),
+                rider ? null : order.getTotal(),
+                admin && order.getEmployee() != null ? order.getEmployee().getName() : null,
+                (admin || showRiderDestination) && order.getClient() != null ? order.getClient().getName() : null,
+                admin && order.getRider() != null ? order.getRider().getName() : null, order.isActive(),
+                order.getVersion(), restaurantId(order), restaurantName(order),
+                admin || riderHandling ? order.getPickupAddress() : null,
+                (admin || rider) && order.getRider() != null ? order.getRider().getId() : null,
+                order.getRider() != null, order.getRiderAcceptedAt(), address,
+                rider ? null : order.getPreparationNote(),
+                rider ? null : order.getSubtotal(), rider ? null : order.getDeliveryFee(), rider ? null : order.getCurrency(),
+                rider ? null : order.getPaymentStatus(),
+                order.getEstimatedFrom(), order.getEstimatedUntil(), order.getAcceptBy(),
+                acceptanceOverdue(order, now), order.getOpenIncident() != null,
+                admin ? order.getOpenIncident() : null, actions, history
         );
     }
 
-    public Order toEntity(CreateOrderDTO createOrderDTO,Employee employee,Client client,Rider rider){
-        return Order.builder()
-                .orderlineList(new ArrayList<>())
-                .employee(employee)
-                .client(client)
-                .rider(rider)
-                //.active(createOrderDTO.active())
-                .build();
+    public OrderDTO.Summary toSummary(Order order, UserRole role, Instant now) {
+        return new OrderDTO.Summary(order.getId(), order.getStateOrder(), order.getVersion(), order.getCreateDate(),
+                restaurantId(order), restaurantName(order), order.getRider() != null, order.getRiderAcceptedAt(),
+                role == UserRole.RIDER ? null : order.getTotal(), role == UserRole.RIDER ? null : order.getCurrency(),
+                role == UserRole.RIDER ? null : order.getPaymentStatus(), order.getEstimatedUntil(), order.getAcceptBy(),
+                acceptanceOverdue(order, now), order.getOpenIncident() != null);
     }
 
-    public EditOrderDto editOrderDto(Order order){
-        return new EditOrderDto(
-                String.valueOf(order.getStateOrder()),
-                order.getEmployee().getId(),
-                order.getClient().getId(),
-                order.getRider().getId()
-        );
+    private OrderlineDTO line(Orderline line, boolean rider) {
+        String name = line.getProductName() != null ? line.getProductName() : line.getProduct().getName();
+        return new OrderlineDTO(line.getId(), name, line.getQuantity(), rider ? null : line.getSubtotal(), line.isActive(),
+                line.getProduct().getId(), rider ? null : line.getUnitPrice(),
+                rider ? List.of() : List.copyOf(line.getAllergenNames()));
     }
 
-    public Order toEntity(EditOrderDto editOrderDto,Employee employee,Client client,Rider rider){
-        return Order.builder()
-                .stateOrder(StateOrder.valueOf(editOrderDto.stateOrder()))
-                .employee(employee)
-                .client(client)
-                .rider(rider)
-                .build();
+    private OrderDTO.Event event(OrderEvent event, boolean admin, Long actorId) {
+        boolean own = Objects.equals(actorId, event.getActorId());
+        return new OrderDTO.Event(event.getAction(), event.getStateAfter(), admin ? event.getPaymentAfter() : null,
+                event.getOccurredAt(), event.getActorRole(), admin || own ? event.getActorId() : null,
+                admin ? event.getRiderId() : null, admin || own ? event.getReason() : null, event.getDelayMinutes());
     }
 
+    private Long restaurantId(Order order) {
+        return order.getRestaurant() == null ? null : order.getRestaurant().getId();
+    }
+
+    private String restaurantName(Order order) {
+        return order.getRestaurant() == null ? null : order.getRestaurant().getName();
+    }
+
+    private boolean acceptanceOverdue(Order order, Instant now) {
+        return order.getStateOrder() == StateOrder.PENDING && order.getAcceptBy() != null
+                && !now.isBefore(order.getAcceptBy());
+    }
 }

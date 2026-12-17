@@ -61,6 +61,11 @@ public abstract class Product extends ActivableEntity {
     )
     protected List<Allergen> allergensList;
 
+    public boolean isOrderableAt(Long restaurantId) {
+        return isActive() && category.isActive() && category.getRestaurant() != null
+                && restaurantId.equals(category.getRestaurant().getId()) && price != null && price.signum() >= 0;
+    }
+
     // Los métodos helper ayudan a acomplar o desacomplar relaciones bidireccionales entre entidades
     public void addAllergen(Allergen allergen){
         this.allergensList.add(allergen);
@@ -70,6 +75,10 @@ public abstract class Product extends ActivableEntity {
     public void removeAllergen(Allergen allergen){
         this.allergensList.remove(allergen);
         allergen.getProductList().remove(this);
+    }
+
+    public void clearAllergens() {
+        List.copyOf(allergensList).forEach(this::removeAllergen);
     }
 
     public void setNoCategory(Category noCategory){

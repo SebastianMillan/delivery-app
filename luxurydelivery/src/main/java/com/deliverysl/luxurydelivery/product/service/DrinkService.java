@@ -15,7 +15,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -55,14 +54,11 @@ public class DrinkService extends BaseServiceImpl<Drink, Long> {
         Category category = categoryService.findByIdOrThrow(createDrinkDTO.categoryId());
         List<Allergen> allergenList = createDrinkDTO.allergensIdList().stream()
                 .map(allergenService::findByIdOrThrow)
-                .collect(Collectors.toList());
+                .toList();
 
         return findOptionalById(id)
                 .map(drink -> {
-                    // Desacomplamos anteriores alergenos asociados
-                    drink.getAllergensList().forEach(drink::removeAllergen);
-
-                    // Acomplamos los nuevos alergenos
+                    drink.clearAllergens();
                     allergenList.forEach(drink::addAllergen);
 
                     drink.setName(createDrinkDTO.name());
@@ -70,7 +66,6 @@ public class DrinkService extends BaseServiceImpl<Drink, Long> {
                     drink.setImage(createDrinkDTO.image());
                     drink.setPrice(createDrinkDTO.price());
                     drink.setCategory(category);
-                    drink.setAllergensList(allergenList);
                     drink.setAlcoholic(createDrinkDTO.alcoholic());
                     drink.setDrinkSize(DrinkSize.valueOf(createDrinkDTO.drinkSize()));
                     return save(drink);

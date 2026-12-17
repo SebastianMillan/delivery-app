@@ -5,8 +5,6 @@ import com.deliverysl.luxurydelivery.category.dto.CategoryDTO;
 import com.deliverysl.luxurydelivery.category.mapper.CategoryMapper;
 import com.deliverysl.luxurydelivery.category.model.Category;
 import com.deliverysl.luxurydelivery.category.service.CategoryService;
-import com.deliverysl.luxurydelivery.restaurant.model.Restaurant;
-import com.deliverysl.luxurydelivery.restaurant.service.RestaurantService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,7 +22,6 @@ public class CategoryController
 
     private final CategoryService categoryService;
     private final CategoryMapper categoryMapper;
-    private final RestaurantService restaurantService;
 
     @GetMapping
     @Override
@@ -51,8 +48,6 @@ public class CategoryController
     public ResponseEntity<CategoryDTO>create(
             @RequestBody CategoryCreateDTO categoryCreateDTO
     ){
-        Restaurant restaurant = restaurantService.findByIdOrThrow(categoryCreateDTO.idRestaurant());
-
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(categoryMapper.toDto(categoryService.create(categoryCreateDTO)));
     }

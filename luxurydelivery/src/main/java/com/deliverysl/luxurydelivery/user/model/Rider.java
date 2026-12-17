@@ -1,7 +1,6 @@
 package com.deliverysl.luxurydelivery.user.model;
 
 import com.deliverysl.luxurydelivery.order.model.Order;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.OneToMany;
 import lombok.AllArgsConstructor;
@@ -21,11 +20,7 @@ public class Rider extends User{
     private String dni;
     private String location;
 
-    @OneToMany(
-            mappedBy = "rider",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "rider")
     private List<Order> orderList;
 
 }

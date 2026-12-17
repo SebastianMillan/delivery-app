@@ -25,11 +25,7 @@ public class Employee extends User {
     @JoinColumn(name = "restaurant_id")
     private Restaurant restaurant;
 
-    @OneToMany(
-            mappedBy = "employee",
-            cascade = CascadeType.ALL,
-            orphanRemoval = true
-    )
+    @OneToMany(mappedBy = "employee")
     private List<Order> orderList;
 
     public void setDefaultRestaurant(Restaurant defaultRestaurant){

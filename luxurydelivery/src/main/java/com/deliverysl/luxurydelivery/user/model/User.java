@@ -84,6 +84,11 @@ public abstract class User extends ActivableEntity implements UserDetails {
     private LocalDateTime lastPasswordChangeAt = LocalDateTime.now();
 
     @Override
+    public boolean isEnabled() {
+        return isActive();
+    }
+
+    @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return roles.stream()
                 .map(role -> "ROLE_" + role)

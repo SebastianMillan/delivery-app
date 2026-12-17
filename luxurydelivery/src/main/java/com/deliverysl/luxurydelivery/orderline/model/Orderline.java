@@ -10,6 +10,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -25,7 +27,18 @@ public class Orderline extends ActivableEntity {
     private Long id;
 
     private int quantity;
+    @Column(precision = 19, scale = 2)
     private BigDecimal subtotal;
+    private String productName;
+    @Column(precision = 19, scale = 2)
+    private BigDecimal unitPrice;
+
+    @ElementCollection
+    @CollectionTable(name = "orderline_allergen_snapshot", joinColumns = @JoinColumn(name = "orderline_id"))
+    @Column(name = "allergen_name", nullable = false)
+    @OrderBy
+    @Builder.Default
+    private List<String> allergenNames = new ArrayList<>();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
@@ -38,14 +51,5 @@ public class Orderline extends ActivableEntity {
             name = "orders_id"
     )
     private Order order;
-
-    //Metodo Helper
-    public void calculateSubtotal(){
-        if (product!=null){
-            this.subtotal = product.getPrice().multiply(BigDecimal.valueOf(quantity));
-        }
-    }
-
-
 
 }

@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/drink")
@@ -16,6 +18,12 @@ public class DrinkController implements DrinkControllerSwagger{
 
     private final DrinkService service;
     private final DrinkMapper mapper;
+
+    @Override
+    @GetMapping
+    public ResponseEntity<List<DrinkDTO>> findAll() {
+        return ResponseEntity.ok(service.findAll().stream().map(mapper::toDto).toList());
+    }
 
     @Override
     @PostMapping

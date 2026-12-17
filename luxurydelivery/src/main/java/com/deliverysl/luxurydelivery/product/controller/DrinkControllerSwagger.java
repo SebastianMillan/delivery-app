@@ -16,8 +16,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.parameters.RequestBody;
 import io.swagger.v3.oas.annotations.Parameter;
 
+import java.util.List;
+
 @Tag(name = "Bebidas", description = "Operaciones CRUD sobre bebidas")
 public interface DrinkControllerSwagger {
+
+    @Operation(summary = "Listar bebidas", security = { @SecurityRequirement(name = "bearerAuth") })
+    @ApiResponse(responseCode = "200", description = "Listado de bebidas")
+    ResponseEntity<List<DrinkDTO>> findAll();
 
     @Operation(
             summary = "Crear una bebida",

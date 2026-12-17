@@ -54,10 +54,7 @@ public class FoodService extends BaseServiceImpl<Food, Long> {
 
         return findOptionalById(id)
                 .map(food -> {
-                    // Desacomplamos anteriores alergenos asociados
-                    food.getAllergensList().forEach(food::removeAllergen);
-
-                    // Acomplamos los nuevos alergenos
+                    food.clearAllergens();
                     allergenList.forEach(food::addAllergen);
 
                     food.setName(createFoodDTO.name());

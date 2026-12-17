@@ -55,13 +55,13 @@ INSERT INTO food (id, calories, food_portion) VALUES (3, 780, 'HALF');
 INSERT INTO drink (id, alcoholic, drink_size) VALUES (4, TRUE, 'LARGE');
 INSERT INTO drink (id, alcoholic, drink_size) VALUES (5, TRUE, 'SMALL');
 
-INSERT INTO orders (id,state_order,create_date,total,active,employee_id,client_id,rider_id) VALUES (1,'PENDING',CURRENT_TIMESTAMP,29,true,3,5,7);
-INSERT INTO orders (id,state_order,create_date,total,active,employee_id,client_id,rider_id) VALUES (2,'IN_KITCHEN',CURRENT_TIMESTAMP,18.50,true,4,6,8);
+INSERT INTO orders (id,version,state_order,payment_status,create_date,subtotal,delivery_fee,total,currency,active,restaurant_id,employee_id,client_id,rider_id) VALUES (1,0,'PENDING','NOT_TRACKED',CURRENT_TIMESTAMP,29,0,29,'EUR',true,1,3,5,7);
+INSERT INTO orders (id,version,state_order,payment_status,create_date,subtotal,delivery_fee,total,currency,active,restaurant_id,employee_id,client_id,rider_id) VALUES (2,0,'IN_KITCHEN','NOT_TRACKED',CURRENT_TIMESTAMP,18.50,0,18.50,'EUR',true,1,4,6,8);
 
-INSERT INTO orderline (id,quantity,subtotal,orders_id,product_id,active) VALUES (1,2,20,1,2,true);
-INSERT INTO orderline (id,quantity,subtotal,orders_id,product_id,active) VALUES (2,3,9,1,5,true);
-INSERT INTO orderline (id,quantity,subtotal,orders_id,product_id,active) VALUES (3,1,8.50,2,1,true);
-INSERT INTO orderline (id,quantity,subtotal,orders_id,product_id,active) VALUES (4,1,10,2,2,true);
+INSERT INTO orderline (id,quantity,subtotal,product_name,unit_price,orders_id,product_id,active) VALUES (1,2,20,'Lasagna alla Bolognese',10,1,2,true);
+INSERT INTO orderline (id,quantity,subtotal,product_name,unit_price,orders_id,product_id,active) VALUES (2,3,9,'Limoncello',3,1,5,true);
+INSERT INTO orderline (id,quantity,subtotal,product_name,unit_price,orders_id,product_id,active) VALUES (3,1,8.50,'Pizza Margherita',8.50,2,1,true);
+INSERT INTO orderline (id,quantity,subtotal,product_name,unit_price,orders_id,product_id,active) VALUES (4,1,10,'Lasagna alla Bolognese',10,2,2,true);
 
 -- Debe existir siempre en la BD
 INSERT INTO type(id,name,description,active) VALUES (999999999999,'Sin tipo','Almacena restaurantes sin tipo asignado',true);

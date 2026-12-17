@@ -1,17 +1,15 @@
 package com.deliverysl.luxurydelivery.order.dto;
 
-import com.deliverysl.luxurydelivery.orderline.dto.CreateOrderlineDTO;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 
-import java.util.List;
+import java.util.UUID;
 
 public record CreateOrderDTO(
-        List<CreateOrderlineDTO> orderlineDTOList,
-        @NotNull(message = "IdEmployee cannot be null")
-        Long idEmployee,
-        @NotNull(message = "IdClient cannot be null")
-        Long idClient,
-        @NotNull(message = "IdRider cannot be null")
-        Long idRider
+        @NotNull UUID requestId,
+        @NotBlank @Pattern(regexp = "[0-9a-f]{64}") String quoteKey,
+        @NotNull @Valid OrderCart cart
 ) {
 }
