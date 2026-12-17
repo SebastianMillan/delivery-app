@@ -590,7 +590,10 @@ paths:
     post:
       operationId: actOnOffer
       summary: Aceptar o rechazar una oferta propia
-      description: Con el puerto de asignación de ORD disponible, la primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
+      description: >
+        La primera aceptación válida asigna y reconoce el pedido en una transacción de ORD y DSP.
+        Las demás ofertas del pedido pierden vigencia. Repetir el mismo requestId, acción y versión
+        recupera la respuesta original, incluso tras liberar la asignación.
       requestBody:
         required: true
         content:
@@ -608,7 +611,6 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/NotApplicable'}
-        '503': {$ref: '#/components/responses/OrderAssignmentUnavailable'}
   /api/v1/rider/assignment:
     get:
       operationId: getMyActiveAssignment
@@ -775,9 +777,6 @@ components:
       content: *problemContent
     CatalogVerificationUnavailable:
       description: La consulta por dirección verificada no está disponible en este entorno.
-      content: *problemContent
-    OrderAssignmentUnavailable:
-      description: El puerto de asignación no está disponible. La oferta no se ha aceptado.
       content: *problemContent
   schemas:
     DeliveryPolicyRevision:

@@ -13,7 +13,6 @@ import com.deliverysl.luxurydelivery.user.repository.UserRepository;
 import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
@@ -30,7 +29,6 @@ import static com.deliverysl.luxurydelivery.user.model.AccessPermission.RIDER_OP
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
-import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 import static org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT;
 
 @Service
@@ -41,7 +39,7 @@ public class DispatchService {
     private final DispatchRepository dispatch;
     private final AccessScopeService access;
     private final UserRepository users;
-    private final ObjectProvider<OrderAssignmentPort> assignment;
+    private final OrderAssignmentPort assignment;
 
     public Availability updateAvailability(long riderId, Long restaurantId, Availability request) {
         users.lockIdentity(riderId);
@@ -139,15 +137,10 @@ public class DispatchService {
         if (!dispatch.eligible(riderId, restaurantId)) {
             throw riderUnavailable();
         }
-        var port = assignment.getIfAvailable();
-        if (port == null) {
-            throw problem(SERVICE_UNAVAILABLE, "assignment-unavailable", "La aceptación aún no está disponible.");
-        }
-
         UUID assignmentId = UUID.randomUUID();
         var accepted = dispatch.resolve(offerId, ACCEPTED, request.requestId(), request.expectedVersion(), assignmentId)
                 .orElseThrow(this::offerClosed);
-        port.accept(new OrderAssignmentPort.AcceptOffer(orderId, restaurantId, riderId, offerId, assignmentId,
+        assignment.accept(new OrderAssignmentPort.AcceptOffer(orderId, restaurantId, riderId, offerId, assignmentId,
                 request.requestId(), request.expectedVersion(), order.version()));
         dispatch.invalidateForOrder(orderId);
         return accepted.offer();

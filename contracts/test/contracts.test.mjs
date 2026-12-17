@@ -247,6 +247,14 @@ test('AsyncAPI es válido y las fixtures son eventos de pedido ordenados y sin P
   assert.equal(events.at(-1).value.payload.state, getExchange('client-delivered').response.body.state);
 
   const validEvent = eventValidator(message.payload);
+  const assigned = events.find(({ value }) => value.eventType === 'dispatch.assignment-accepted').value;
+  const acceptance = getExchange('rider-accept');
+  const ready = getExchange('kitchen-ready');
+  assert.equal(assigned.correlationId, acceptance.request.body.requestId);
+  assert.deepEqual(assigned.payload, { assignmentId: acceptance.response.body.assignmentId });
+  assert.equal(assigned.aggregateVersion, getExchange('kitchen-accept').response.body.version + 1);
+  assert.equal(ready.request.body.expectedVersion, assigned.aggregateVersion);
+  assert.equal(getExchange('rider-offer-expired').response.body.code, 'dispatch.offer-closed');
   const created = events[0].value;
   const expired = { ...events[1].value, correlationId: created.correlationId, payload: { state: 'CANCELLED' } };
   assert.equal(validEvent(expired), true);

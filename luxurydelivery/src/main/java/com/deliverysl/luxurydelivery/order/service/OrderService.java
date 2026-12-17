@@ -1,5 +1,8 @@
 package com.deliverysl.luxurydelivery.order.service;
 
+import com.deliverysl.luxurydelivery.dispatch.repository.DispatchRepository;
+import com.deliverysl.luxurydelivery.dispatch.service.DispatchException;
+import com.deliverysl.luxurydelivery.dispatch.service.OrderAssignmentPort;
 import com.deliverysl.luxurydelivery.events.OrderEventOutbox;
 import com.deliverysl.luxurydelivery.order.dto.OperationalOrderCommand;
 import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO;
@@ -28,13 +31,16 @@ import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.time.InstantSource;
@@ -48,7 +54,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-public class OrderService {
+public class OrderService implements OrderAssignmentPort {
     private static final int EXPIRATION_BATCH_SIZE = 25;
     private static final List<OrderAction> KITCHEN_ACTIONS =
             List.of(OrderAction.ACCEPT, OrderAction.REJECT, OrderAction.MARK_READY);
@@ -63,6 +69,8 @@ public class OrderService {
     private final UserRepository users;
     private final CheckoutAttemptRepository attempts;
     private final ObjectProvider<OrderEventOutbox> outbox;
+    private final ObjectProvider<DispatchRepository> dispatch;
+    private final Environment environment;
     private final JsonMapper json;
     private final InstantSource checkoutTime;
 
@@ -113,11 +121,49 @@ public class OrderService {
     @Transactional(noRollbackFor = AcceptanceExpired.class)
     public OrderDTO act(User actor, Long orderId, OrderCommand command) {
         Scope scope = scopeOf(actor);
+        if (command.action() == OrderAction.ASSIGN && scope.role() == UserRole.ADMIN
+                && command.riderId() != null && dispatch.getIfAvailable() != null && !dispatchEnabled()) {
+            users.lockIdentity(command.riderId());
+        }
         Order order = orders.findForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
         requireVisible(order, scope);
         Instant now = checkoutTime.instant();
         execute(order, scope, command, now, false);
         return detail(order, scope, now);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void accept(AcceptOffer command) {
+        // DSP holds the rider identity, then the order and active site, before reserving the offer.
+        Order order = orders.findForUpdate(command.orderId())
+                .orElseThrow(() -> assignmentConflict("order-unavailable", "El pedido no admite asignación."));
+        if (order.getVersion() != command.expectedOrderVersion()) {
+            throw assignmentConflict("stale-version", "El pedido ha cambiado.");
+        }
+        if (!order.isActive() || order.getRestaurant() == null
+                || order.getRestaurant().getId() != command.restaurantId()
+                || command.restaurantId() == DefaultsIds.DEFAULT_RESTAURANT_ID || !order.getRestaurant().isActive()
+                || order.getRider() != null || order.getOpenIncident() != null
+                || !isAssignableState(order.getStateOrder())) {
+            throw assignmentConflict("order-unavailable", "El pedido no admite asignación.");
+        }
+        Rider rider = riders.findById(command.riderId()).filter(this::canDeliver)
+                .orElseThrow(() -> new DispatchException(HttpStatus.UNPROCESSABLE_CONTENT,
+                        "dispatch.rider-unavailable", "El rider no está disponible para esta sede."));
+        if (previousCommand(order, rider.getId(), command.requestId()).isPresent()) {
+            throw assignmentConflict("request-id-reused", "Ese identificador corresponde a otro comando.");
+        }
+
+        Instant now = checkoutTime.instant();
+        assignRider(order, rider, now);
+        order.addEvent(OrderEvent.builder().action(OrderAction.ASSIGN)
+                .stateAfter(order.getStateOrder()).paymentAfter(order.getPaymentStatus())
+                .occurredAt(now).actorRole(UserRole.RIDER).actorId(rider.getId()).riderId(rider.getId())
+                .requestId(command.requestId()).expectedVersion(command.expectedOrderVersion()).build());
+        orders.flush();
+        publish(order, "dispatch.assignment-accepted", command.requestId(), now,
+                json.createObjectNode().put("assignmentId", command.assignmentId().toString()));
     }
 
     @Transactional(noRollbackFor = AcceptanceExpired.class)
@@ -180,9 +226,7 @@ public class OrderService {
         }
         String reason = command.reason() == null || command.reason().isBlank() ? null : command.reason().strip();
         validateCommand(command, reason);
-        OrderEvent previous = order.getHistory().stream()
-                .filter(event -> command.requestId().equals(event.getRequestId()) && scope.id().equals(event.getActorId()))
-                .findFirst().orElse(null);
+        OrderEvent previous = previousCommand(order, scope.id(), command.requestId()).orElse(null);
         if (previous != null) {
             if (!matches(previous, command, reason)) {
                 throw conflict("order.request-id-reused", "Ya se usó ese identificador para otra acción.");
@@ -213,6 +257,12 @@ public class OrderService {
         if (isOperationalAction(action) && order.isVerifiedPayment()) {
             publishStateChange(order, command.requestId(), now);
         }
+    }
+
+    private Optional<OrderEvent> previousCommand(Order order, Long actorId, UUID requestId) {
+        return order.getHistory().stream()
+                .filter(event -> requestId.equals(event.getRequestId()) && actorId.equals(event.getActorId()))
+                .findFirst();
     }
 
     @Transactional
@@ -247,15 +297,19 @@ public class OrderService {
     }
 
     private void publishStateChange(Order order, UUID correlationId, Instant now) {
+        publish(order, "order.state-changed", correlationId, now,
+                json.createObjectNode().put("state", order.getStateOrder().name()));
+    }
+
+    private void publish(Order order, String type, UUID correlationId, Instant now, ObjectNode payload) {
         var events = outbox.getObject();
         String aggregateId = order.getId().toString();
         long sequence = events.nextSequence(aggregateId);
-        if (sequence == 1) {
+        if (sequence == 1 && order.isVerifiedPayment()) {
             throw new IllegalStateException("The verified order's creation event is missing");
         }
-        events.append(new com.deliverysl.luxurydelivery.events.OrderEvent(UUID.randomUUID(), "order.state-changed",
-                1, aggregateId, order.getVersion(), sequence, now, correlationId,
-                json.createObjectNode().put("state", order.getStateOrder().name())));
+        events.append(new com.deliverysl.luxurydelivery.events.OrderEvent(UUID.randomUUID(), type,
+                1, aggregateId, order.getVersion(), sequence, now, correlationId, payload));
     }
 
     private void apply(Order order, Scope scope, OrderCommand command, String reason, Instant now) {
@@ -272,22 +326,32 @@ public class OrderService {
             case REJECT, CANCEL -> close(order, StateOrder.CANCELLED);
             case MARK_READY -> order.setStateOrder(StateOrder.READY);
             case ASSIGN -> {
+                var reservations = dispatch.getIfAvailable();
+                if (dispatchEnabled() || (reservations != null
+                        && reservations.hasActiveReservation(order.getId(), command.riderId()))) {
+                    throw conflict("order.assignment-via-dispatch", "Asigna el pedido mediante una oferta de reparto.");
+                }
                 Rider rider = riders.findById(command.riderId())
                         .filter(this::canDeliver)
                         .orElseThrow(() -> conflict("order.rider-unavailable", "Ese repartidor no está disponible."));
                 if (order.getRider() != null && rider.getId().equals(order.getRider().getId())) {
                     throw conflict("order.rider-already-assigned", "El pedido ya tiene asignado ese repartidor.");
                 }
-                order.setRider(rider);
-                order.setRiderAcceptedAt(null);
+                assignRider(order, rider, null);
+                if (reservations != null) {
+                    reservations.invalidateForOrder(order.getId());
+                }
             }
             case UNASSIGN -> {
-                order.setRider(null);
-                order.setRiderAcceptedAt(null);
+                assignRider(order, null, null);
+                releaseAssignment(order);
             }
             case ACKNOWLEDGE_ASSIGNMENT -> order.setRiderAcceptedAt(now);
             case PICK_UP -> order.setStateOrder(StateOrder.ON_DELIVERY);
-            case DELIVER -> order.setStateOrder(StateOrder.DELIVERED);
+            case DELIVER -> {
+                order.setStateOrder(StateOrder.DELIVERED);
+                releaseAssignment(order);
+            }
             case REPORT_INCIDENT -> order.setOpenIncident(reason);
             case RESOLVE_INCIDENT -> order.setOpenIncident(null);
             case FAIL_DELIVERY -> close(order, StateOrder.NOT_DELIVERED);
@@ -308,6 +372,7 @@ public class OrderService {
     private void close(Order order, StateOrder finalState) {
         order.setStateOrder(finalState);
         order.setOpenIncident(null);
+        releaseAssignment(order);
         if (order.getPaymentStatus() == PaymentStatus.AUTHORIZED) {
             order.setPaymentStatus(PaymentStatus.RELEASED);
         } else if (order.getPaymentStatus() == PaymentStatus.CAPTURED) {
@@ -316,6 +381,27 @@ public class OrderService {
                 attempts.markRefundPending(order.getId());
             }
         }
+    }
+
+    private void assignRider(Order order, Rider rider, Instant acceptedAt) {
+        order.setRider(rider);
+        order.setRiderAcceptedAt(acceptedAt);
+    }
+
+    private void releaseAssignment(Order order) {
+        // Release needs only the already-locked order; never acquire a rider lock after it.
+        var reservations = dispatch.getIfAvailable();
+        if (reservations != null) {
+            reservations.releaseForOrder(order.getId());
+        }
+    }
+
+    private boolean dispatchEnabled() {
+        return environment.matchesProfiles("postgres & dispatch");
+    }
+
+    private boolean isAssignableState(StateOrder state) {
+        return state == StateOrder.IN_KITCHEN || state == StateOrder.READY;
     }
 
     private boolean roleAllows(OrderAction action, UserRole role) {
@@ -368,7 +454,7 @@ public class OrderService {
                     && hasConsumablePayment(order);
             case REJECT -> state == StateOrder.PENDING;
             case MARK_READY -> state == StateOrder.IN_KITCHEN && !incident;
-            case ASSIGN -> state == StateOrder.IN_KITCHEN || state == StateOrder.READY;
+            case ASSIGN -> isAssignableState(state);
             case UNASSIGN -> beforePickup && assigned;
             case ACKNOWLEDGE_ASSIGNMENT -> beforePickup && assigned && !acknowledged;
             case PICK_UP -> state == StateOrder.READY && acknowledged && !incident;
@@ -413,6 +499,7 @@ public class OrderService {
     private OrderDTO detail(Order order, Scope scope, Instant now) {
         List<OrderAction> actions = Arrays.stream(OrderAction.values())
                 .filter(action -> roleAllows(action, scope.role()) && stateAllows(order, action, scope.role(), now))
+                .filter(action -> action != OrderAction.ASSIGN || !dispatchEnabled())
                 .toList();
         return mapper.toDto(order, scope.role(), scope.id(), actions, now);
     }
@@ -467,6 +554,10 @@ public class OrderService {
 
     private OrderWorkflowException conflict(String code, String message) {
         return new OrderWorkflowException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private DispatchException assignmentConflict(String code, String message) {
+        return new DispatchException(HttpStatus.CONFLICT, "dispatch." + code, message);
     }
 
     private static final class AcceptanceExpired extends OrderWorkflowException {

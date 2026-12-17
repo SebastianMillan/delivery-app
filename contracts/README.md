@@ -92,11 +92,11 @@ La lista ordena primero los pedidos más recientes (desempate por `orderId`). Si
 
 `POST /api/v1/orders/{orderId}/actions` aplica `ACCEPT`, `REJECT` y `MARK_READY` con el permiso `orders:kitchen` en la sede del pedido. `CANCEL` se limita al cliente propietario de un `PENDING` elegible con `orders:cancel`. La respuesta usa `KitchenOrder` o `ClientOrder`. Las peticiones repetidas con la misma clave, actor, versión y contenido recuperan el estado actual. Si cambió la intención o la versión, se rechaza; un `ACCEPT` tardío devuelve `409` después de que se confirme el vencimiento.
 
-`REJECT` y `CANCEL` exigen un motivo no vacío, con hasta 300 caracteres para conservar la auditoría existente. `DELAY` permanece en el contrato objetivo y aún devuelve `422`. Los cuatro comandos usan el escritor de ORD y publican `order.state-changed` v1 para pedidos con captura verificada. DSP-01 sigue aislado; los comandos futuros de asignación deberán cruzar la frontera de ORD bajo el mismo bloqueo.
+`REJECT` y `CANCEL` exigen un motivo no vacío, con hasta 300 caracteres para conservar la auditoría existente. `DELAY` permanece en el contrato objetivo y aún devuelve `422`. Los cuatro comandos usan el escritor de ORD y publican `order.state-changed` v1 para pedidos con captura verificada.
 
 ### Disponibilidad y ofertas DSP-01
 
-En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten desde despacho con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lee ofertas vigentes de su cuenta y no recibe datos de entrega. Puede rechazar una oferta propia; aceptar devuelve `503 dispatch.assignment-unavailable` hasta integrar el puerto de ORD-02. Las fixtures de aceptación exitosa siguen describiendo el recorrido objetivo.
+En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lista ofertas propias vigentes, sin datos de entrega. Aceptar una oferta asigna el pedido mediante ORD, avanza su versión y registra `dispatch.assignment-accepted` v1. El reintento devuelve el mismo `assignmentId`; una oferta vencida o perdedora devuelve `409`. Las rutas v1 de consulta de asignación, recogida, entrega y PIN siguen siendo el contrato objetivo.
 
 ## Usar las fixtures en un doble
 

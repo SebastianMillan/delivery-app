@@ -15,7 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-@Profile("postgres & dispatch")
+@Profile("postgres")
 @RequiredArgsConstructor
 public class DispatchRepository {
     private static final String CAN_OFFER = """
@@ -160,6 +160,23 @@ public class DispatchRepository {
 
     public void invalidateForOrder(long orderId) {
         invalidatePending("order_id", orderId);
+    }
+
+    public void releaseForOrder(long orderId) {
+        jdbc.sql("""
+                UPDATE dispatch_offer SET released_at = clock_timestamp()
+                WHERE order_id = :order AND assignment_id IS NOT NULL AND released_at IS NULL
+                """).param("order", orderId).update();
+        invalidateForOrder(orderId);
+    }
+
+    public boolean hasActiveReservation(long orderId, long riderId) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM dispatch_offer
+                               WHERE order_id = :order AND assignment_id IS NOT NULL AND released_at IS NULL)
+                    OR EXISTS (SELECT 1 FROM dispatch_offer
+                               WHERE rider_id = :rider AND assignment_id IS NOT NULL AND released_at IS NULL)
+                """).param("order", orderId).param("rider", riderId).query(Boolean.class).single();
     }
 
     private void invalidatePending(String column, long id) {

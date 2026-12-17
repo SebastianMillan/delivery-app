@@ -732,14 +732,14 @@
     }
   },
   {
-    "name": "rider-accept-port-unavailable",
+    "name": "rider-offer-expired",
     "actor": "rider",
     "operationId": "actOnOffer",
-    "parameters": {"path": {"offerId": "00000000-0000-4000-8000-000000000007"}},
-    "body": {"requestId": "00000000-0000-4000-8000-000000000013", "expectedVersion": 0, "action": "ACCEPT"},
+    "parameters": {"path": {"offerId": "00000000-0000-4000-8000-000000000035"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000036", "expectedVersion": 0, "action": "ACCEPT"},
     "response": {
-      "status": 503,
-      "body": {"type": "urn:luxury:problem:dispatch:assignment-unavailable", "title": "Asignación no disponible", "status": 503, "code": "dispatch.assignment-unavailable", "traceId": "00000000000000000000000000000001"}
+      "status": 409,
+      "body": {"type": "urn:luxury:problem:dispatch:offer-closed", "title": "Oferta cerrada", "status": 409, "code": "dispatch.offer-closed", "traceId": "00000000000000000000000000000001"}
     }
   },
   {
@@ -747,7 +747,7 @@
     "actor": "kitchen",
     "operationId": "actOnOrder",
     "parameters": {"path": {"orderId": "201"}},
-    "body": {"requestId": "00000000-0000-4000-8000-000000000015", "expectedVersion": 1, "action": "MARK_READY"},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000015", "expectedVersion": 2, "action": "MARK_READY"},
     "response": {
       "status": 200,
       "body": {
@@ -755,7 +755,7 @@
         "restaurantId": "101",
         "view": "KITCHEN",
         "state": "READY",
-        "version": 2,
+        "version": 3,
         "createdAt": "2030-01-15T12:03:00Z",
         "acceptBy": "2030-01-15T12:08:00Z",
         "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
@@ -826,7 +826,7 @@
         "restaurantId": "101",
         "view": "RIDER",
         "state": "ON_DELIVERY",
-        "version": 3,
+        "version": 4,
         "createdAt": "2030-01-15T12:03:00Z",
         "assignmentId": "00000000-0000-4000-8000-000000000009",
         "availableActions": ["DELIVER", "FAIL_DELIVERY"]
@@ -876,7 +876,7 @@
         "restaurantId": "101",
         "view": "CLIENT",
         "state": "DELIVERED",
-        "version": 4,
+        "version": 5,
         "createdAt": "2030-01-15T12:03:00Z",
         "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
         "totals": {"currency": "EUR", "subtotalMinor": 2180, "deliveryFeeMinor": 250, "taxIncludedMinor": 221, "totalMinor": 2430},
@@ -898,7 +898,7 @@
         "restaurantId": "101",
         "view": "SUPPORT",
         "state": "DELIVERED",
-        "version": 4,
+        "version": 5,
         "createdAt": "2030-01-15T12:03:00Z",
         "assignmentId": "00000000-0000-4000-8000-000000000009",
         "refundStatus": "NONE",

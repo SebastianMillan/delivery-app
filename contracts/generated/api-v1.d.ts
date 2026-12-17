@@ -409,7 +409,7 @@ export interface paths {
         put?: never;
         /**
          * Aceptar o rechazar una oferta propia
-         * @description Con el puerto de asignación de ORD disponible, la primera aceptación válida asigna el pedido; las ofertas restantes pierden vigencia.
+         * @description La primera aceptación válida asigna y reconoce el pedido en una transacción de ORD y DSP. Las demás ofertas del pedido pierden vigencia. Repetir el mismo requestId, acción y versión recupera la respuesta original, incluso tras liberar la asignación.
          */
         post: operations["actOnOffer"];
         delete?: never;
@@ -1044,15 +1044,6 @@ export interface components {
         };
         /** @description La consulta por dirección verificada no está disponible en este entorno. */
         CatalogVerificationUnavailable: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"];
-            };
-        };
-        /** @description El puerto de asignación no está disponible. La oferta no se ha aceptado. */
-        OrderAssignmentUnavailable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1818,7 +1809,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["NotApplicable"];
-            503: components["responses"]["OrderAssignmentUnavailable"];
         };
     };
     getMyActiveAssignment: {

@@ -1,43 +1,49 @@
 package com.deliverysl.luxurydelivery.dispatch;
 
 import com.deliverysl.luxurydelivery.LuxurydeliveryApplication;
-import com.deliverysl.luxurydelivery.dispatch.service.DispatchException;
-import com.deliverysl.luxurydelivery.dispatch.service.OrderAssignmentPort;
+import com.deliverysl.luxurydelivery.events.LocalKafka;
+import com.deliverysl.luxurydelivery.events.OrderEvent;
+import com.deliverysl.luxurydelivery.events.OrderEventJson;
+import com.deliverysl.luxurydelivery.events.OrderEventOutbox;
+import com.deliverysl.luxurydelivery.events.OrderEventRelay;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.UserRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.HttpHeaders.CACHE_CONTROL;
@@ -65,7 +71,9 @@ class PostgresDispatchTests {
     @Autowired private JwtProvider jwt;
     @Autowired private UserRepository users;
     @Autowired private JsonMapper json;
-    @Autowired private AssignmentDouble port;
+    @Autowired private PlatformTransactionManager transactions;
+    @Autowired private OrderEventJson eventJson;
+    @Autowired private OrderEventOutbox outbox;
 
     private long site;
     private long otherSite;
@@ -77,9 +85,6 @@ class PostgresDispatchTests {
 
     @BeforeEach
     void fixture() {
-        port.calls.clear();
-        port.reject = false;
-        port.hold = null;
         site = site();
         otherSite = site();
         dispatcher = token(dispatcher(site));
@@ -135,10 +140,12 @@ class PostgresDispatchTests {
 
         var decline = action("DECLINE");
         respond(mvc, firstRider, secondOffer, decline).andExpect(status().isNotFound());
+        respond(mvc, firstRider, firstOffer, Map.of("action", "ACCEPT", "requestId", UUID.randomUUID(), "expectedVersion", 1))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("dispatch.stale-version"));
         respond(mvc, firstRider, firstOffer, decline).andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DECLINED")).andExpect(jsonPath("$.version").value(1));
         respond(mvc, firstRider, firstOffer, decline).andExpect(status().isOk());
-        assertThat(port.calls).isEmpty();
+        assertThat(assignmentEvents(order)).isEmpty();
         jdbc.sql("DELETE FROM global_role_grant WHERE user_id = :rider").param("rider", secondRider).update();
         mvc.perform(get(MINE).header(AUTHORIZATION, token(secondRider))).andExpect(status().isForbidden());
         respond(mvc, secondRider, secondOffer, action("ACCEPT")).andExpect(status().isForbidden());
@@ -157,11 +164,11 @@ class PostgresDispatchTests {
         jdbc.sql("UPDATE orders SET rider_id = :rider, state_order = 'ON_DELIVERY' WHERE id = :id")
                 .param("id", assigned).param("rider", firstRider).update();
         issue(dispatcher, order, issueBody(firstRider, 1, UUID.randomUUID())).andExpect(status().isUnprocessableContent());
-        assertThat(port.calls).isEmpty();
+        assertThat(assignmentEvents(order)).isEmpty();
     }
 
     @Test
-    void concurrentRidersProduceOneWinnerAndDoNotWriteOrders() throws Exception {
+    void concurrentRidersCommitOneAssignmentAgainstTheCurrentReadyVersion() throws Exception {
         setAvailability(firstRider, site, true).andExpect(status().isOk());
         setAvailability(secondRider, site, true).andExpect(status().isOk());
         UUID first = issue(order, firstRider);
@@ -170,20 +177,41 @@ class PostgresDispatchTests {
         var firstAction = action("ACCEPT");
         var secondAction = action("ACCEPT");
 
-        assertThat(race("%FOR NO KEY UPDATE OF o FOR SHARE OF r%",
+        assertThat(race("SELECT id FROM orders WHERE id = :id FOR UPDATE", order, "%FOR NO KEY UPDATE OF o FOR SHARE OF r%",
                 () -> statusCode(firstRider, first, firstAction), () -> statusCode(secondRider, second, secondAction)))
                 .containsExactlyInAnyOrder(200, 409);
 
-        assertThat(port.calls).hasSize(1);
-        var command = port.calls.getFirst();
-        assertThat(command.expectedOrderVersion()).isEqualTo(2);
-        assertThat(command.expectedOfferVersion()).isZero();
         assertThat(List.of(storedStatus(first), storedStatus(second))).containsExactlyInAnyOrder("ACCEPTED", "INVALIDATED");
-        respond(mvc, command.riderId(), command.offerId(), command.riderId() == firstRider ? firstAction : secondAction)
-                .andExpect(status().isOk()).andExpect(jsonPath("$.assignmentId").value(command.assignmentId().toString()));
-        assertThat(port.calls).hasSize(1);
-        assertThat(jdbc.sql("SELECT version, rider_id FROM orders WHERE id = :id").param("id", order).query().singleRow())
-                .containsEntry("version", 2L).containsEntry("rider_id", null);
+        boolean firstWon = storedStatus(first).equals("ACCEPTED");
+        long winner = firstWon ? firstRider : secondRider;
+        long loser = firstWon ? secondRider : firstRider;
+        UUID winningOffer = firstWon ? first : second;
+        var winningAction = firstWon ? firstAction : secondAction;
+        var accepted = respond(mvc, winner, winningOffer, winningAction).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"))
+                .andExpect(jsonPath("$.deliveryAddress").doesNotHaveJsonPath()).andReturn().getResponse();
+        String assignmentId = json.readTree(accepted.getContentAsByteArray()).get("assignmentId").stringValue();
+        assertThat(jdbc.sql("SELECT version, rider_id, rider_accepted_at FROM orders WHERE id = :id")
+                .param("id", order).query().singleRow())
+                .containsEntry("version", 3L).containsEntry("rider_id", winner).hasEntrySatisfying("rider_accepted_at",
+                        value -> assertThat(value).isNotNull());
+        assertThat(jdbc.sql("SELECT action, actor_id, actor_role, rider_id, expected_version, request_id "
+                        + "FROM order_event WHERE order_id = :id").param("id", order).query().singleRow())
+                .containsEntry("action", "ASSIGN").containsEntry("actor_role", "RIDER")
+                .containsEntry("actor_id", winner).containsEntry("rider_id", winner)
+                .containsEntry("expected_version", 2L).containsEntry("request_id", winningAction.get("requestId"));
+        assertThat(assignmentEvents(order)).singleElement().satisfies(event -> {
+            assertThat(event.eventSequence()).isEqualTo(1);
+            assertThat(event.aggregateVersion()).isEqualTo(3);
+            assertThat(event.correlationId()).isEqualTo(winningAction.get("requestId"));
+            assertThat(event.payload()).isEqualTo(json.createObjectNode().put("assignmentId", assignmentId));
+        });
+        mvc.perform(get("/api/v1/orders/{id}", order).param("view", "DISPATCH").header(AUTHORIZATION, dispatcher))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.dispatchStatus").value("ASSIGNED"))
+                .andExpect(jsonPath("$.deliveryAddress").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/orders/{id}", order).param("view", "DISPATCH").header(AUTHORIZATION, otherDispatcher))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/orders/{id}", order).header(AUTHORIZATION, token(loser))).andExpect(status().isNotFound());
     }
 
     @Test
@@ -191,34 +219,186 @@ class PostgresDispatchTests {
         setAvailability(firstRider, site, true).andExpect(status().isOk());
         UUID first = issue(order, firstRider);
         UUID second = issue(order(), firstRider);
-        assertThat(race("%select id from usuario%for update%",
+        assertThat(race("SELECT id FROM usuario WHERE id = :id FOR UPDATE", firstRider, "%select id from usuario%for update%",
                 () -> statusCode(firstRider, first, action("ACCEPT")), () -> statusCode(firstRider, second, action("ACCEPT"))))
                 .containsExactlyInAnyOrder(200, 422);
-        assertThat(port.calls).hasSize(1);
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM dispatch_offer WHERE rider_id = :rider AND assignment_id IS NOT NULL AND released_at IS NULL
                 """).param("rider", firstRider).query(Long.class).single()).isEqualTo(1);
     }
 
     @Test
-    void rollsBackWhenPortRejectsAndCanRetryTheSameCommand() throws Exception {
+    void legacyAssignCannotRaceWithOffersAndUnassignPreservesHistoryForReassignment() throws Exception {
+        String admin = adminToken();
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        setAvailability(secondRider, site, true).andExpect(status().isOk());
+        UUID offer = issue(order, firstRider);
+        var accept = action("ACCEPT");
+        var legacy = Map.of("action", "ASSIGN", "requestId", UUID.randomUUID(), "expectedVersion", 1, "riderId", secondRider);
+        assertThat(race("SELECT id FROM orders WHERE id = :id FOR UPDATE", order, "%orders%for%update%",
+                () -> statusCode(firstRider, offer, accept),
+                () -> legacyAction(admin, order, legacy).andReturn().getResponse().getStatus())).containsExactly(200, 409);
+
+        legacyAction(admin, order(), Map.of("action", "ASSIGN", "requestId", UUID.randomUUID(),
+                "expectedVersion", 1, "riderId", firstRider)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("order.assignment-via-dispatch"));
+        String oldAssignment = assignmentEvents(order).getFirst().payload().path("assignmentId").stringValue();
+        var unassign = Map.of("action", "UNASSIGN", "requestId", UUID.randomUUID(), "expectedVersion", 2, "reason", "Reasignar");
+        legacyAction(dispatcher, order, unassign).andExpect(status().isForbidden());
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            assertThatCode(() -> legacyAction(admin, order, unassign).andExpect(status().isOk()))
+                    .doesNotThrowAnyException();
+            assertReleased(offer);
+            tx.setRollbackOnly();
+        });
+        assertThat(jdbc.sql("SELECT released_at FROM dispatch_offer WHERE id = :id").param("id", offer)
+                .query().singleRow()).containsEntry("released_at", null);
+        legacyAction(admin, order, unassign).andExpect(status().isOk()).andExpect(jsonPath("$.riderAssigned").value(false));
+        legacyAction(admin, order, unassign).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        assertReleased(offer);
+        mvc.perform(get("/orders/{id}", order).header(AUTHORIZATION, token(firstRider))).andExpect(status().isNotFound());
+
+        UUID newOffer = offerId(issue(dispatcher, order, issueBody(secondRider, 3, UUID.randomUUID()))
+                .andExpect(status().isCreated()));
+        respond(mvc, secondRider, newOffer, action("ACCEPT")).andExpect(status().isOk());
+        respond(mvc, firstRider, offer, accept).andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignmentId").value(oldAssignment));
+        assertThat(assignmentEvents(order)).extracting(OrderEvent::aggregateVersion).containsExactly(2L, 4L);
+        UUID firstRiderNextOffer = issue(order(), firstRider);
+        respond(mvc, firstRider, firstRiderNextOffer, action("ACCEPT")).andExpect(status().isOk());
+    }
+
+    @Test
+    void closesBothAnActiveReservationAndUnansweredOffersThroughTheOrderWriter() throws Exception {
+        String admin = adminToken();
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        UUID accepted = issue(order, firstRider);
+        respond(mvc, firstRider, accepted, action("ACCEPT")).andExpect(status().isOk());
+        legacyAction(admin, order, Map.of("action", "CANCEL", "requestId", UUID.randomUUID(),
+                "expectedVersion", 2, "reason", "Cierre sintético")).andExpect(status().isOk());
+        assertReleased(accepted);
+        mvc.perform(get("/orders/{id}", order).header(AUTHORIZATION, token(firstRider))).andExpect(status().isOk())
+                .andExpect(jsonPath("$.deliveryAddress").doesNotExist());
+
+        long secondOrder = order();
+        UUID pending = issue(secondOrder, firstRider);
+        legacyAction(admin, secondOrder, Map.of("action", "CANCEL", "requestId", UUID.randomUUID(),
+                "expectedVersion", 1, "reason", "Cierre sin rider")).andExpect(status().isOk());
+        assertThat(storedStatus(pending)).isEqualTo("INVALIDATED");
+        respond(mvc, firstRider, pending, action("ACCEPT")).andExpect(status().isConflict());
+    }
+
+    @Test
+    void acceptedReadyOrderCanBeDeliveredAndFreesRiderCapacity() throws Exception {
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        jdbc.sql("UPDATE orders SET state_order = 'READY' WHERE id = :id").param("id", order).update();
+        UUID offer = issue(order, firstRider);
+        respond(mvc, firstRider, offer, action("ACCEPT")).andExpect(status().isOk());
+        String rider = token(firstRider);
+        legacyAction(rider, order, orderCommand("PICK_UP", 2)).andExpect(status().isOk());
+        assertThat(storedStatus(offer)).isEqualTo("ACCEPTED");
+        legacyAction(rider, order, orderCommand("DELIVER", 3)).andExpect(status().isOk());
+        assertReleased(offer);
+        UUID next = issue(order(), firstRider);
+        respond(mvc, firstRider, next, action("ACCEPT")).andExpect(status().isOk());
+    }
+
+    @Test
+    void acceptanceRequiresCurrentSiteAndARealRiderWithTheRole() throws Exception {
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        UUID offer = issue(order, firstRider);
+        jdbc.sql("UPDATE restaurant SET active = false WHERE id = :site").param("site", site).update();
+        respond(mvc, firstRider, offer, action("ACCEPT")).andExpect(status().isConflict());
+        jdbc.sql("UPDATE restaurant SET active = true WHERE id = :site").param("site", site).update();
+        jdbc.sql("UPDATE user_roles SET roles = :role WHERE user_id = :rider")
+                .param("role", UserRole.CLIENT.ordinal()).param("rider", firstRider).update();
+        respond(mvc, firstRider, offer, action("ACCEPT")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("dispatch.rider-unavailable"));
+        assertThat(storedStatus(offer)).isEqualTo("PENDING");
+        assertThat(assignmentEvents(order)).isEmpty();
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "EVT01_KAFKA_HOME", matches = ".+")
+    void publishesRealAssignmentWithTheOrderKeyAndNoPersonalData(@TempDir Path temp) throws Exception {
+        UUID checkoutId = UUID.randomUUID();
+        jdbc.sql("""
+                UPDATE orders SET verified_payment = true, state_order = 'PENDING', version = 0,
+                    accept_by = statement_timestamp() + interval '10 minutes' WHERE id = :id
+                """).param("id", order).update();
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> outbox.append(
+                new OrderEvent(UUID.randomUUID(), "order.created", 1, Long.toString(order), 0, 1, Instant.now(),
+                        checkoutId, json.createObjectNode().put("state", "PENDING"))));
+        long kitchen = dispatcher(site);
+        jdbc.sql("""
+                INSERT INTO restaurant_membership (id, user_id, restaurant_id, role)
+                VALUES (gen_random_uuid(), :user, :site, 'KITCHEN')
+                """).param("user", kitchen).param("site", site).update();
+        mvc.perform(post("/api/v1/orders/{id}/actions", order).header(AUTHORIZATION, token(kitchen))
+                        .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(orderCommand("ACCEPT", 0))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("IN_KITCHEN"));
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        var accept = action("ACCEPT");
+        var response = respond(mvc, firstRider, issue(order, firstRider), accept).andExpect(status().isOk())
+                .andReturn().getResponse();
+        String assignmentId = json.readTree(response.getContentAsByteArray()).get("assignmentId").stringValue();
+        int pending = jdbc.sql("SELECT count(*) FROM order_event_outbox WHERE published_at IS NULL").query(Integer.class).single();
+
+        try (var broker = new LocalKafka(temp)) {
+            broker.start();
+            broker.createTopic();
+            var producer = broker.producerFactory();
+            var metrics = new SimpleMeterRegistry();
+            try {
+                var relay = new OrderEventRelay(outbox, new KafkaTemplate<>(producer), transactions, metrics);
+                for (int published = 0; published < pending; published++) {
+                    assertThat(relay.publishNext()).isTrue();
+                }
+                assertThat(relay.publishNext()).isFalse();
+                var records = broker.readRecords(pending).stream()
+                        .filter(record -> record.key().equals(Long.toString(order))).toList();
+                var events = records.stream().map(record -> eventJson.read(record.value())).toList();
+                assertThat(events).extracting(OrderEvent::eventType)
+                        .containsExactly("order.created", "order.state-changed", "dispatch.assignment-accepted");
+                assertThat(events).extracting(OrderEvent::eventSequence).containsExactly(1L, 2L, 3L);
+                assertThat(events.getLast().aggregateVersion()).isEqualTo(2);
+                assertThat(events.getLast().correlationId()).isEqualTo(accept.get("requestId"));
+                assertThat(events.getLast().payload()).isEqualTo(json.createObjectNode().put("assignmentId", assignmentId));
+            } finally {
+                producer.destroy();
+                metrics.close();
+            }
+        }
+    }
+
+    @Test
+    void rollsBackOrderAuditOutboxAndReservationTogetherAndCanRetry() throws Exception {
         setAvailability(firstRider, site, true).andExpect(status().isOk());
         setAvailability(secondRider, site, true).andExpect(status().isOk());
         UUID offer = issue(order, firstRider);
         UUID competitor = issue(order, secondRider);
         var accept = action("ACCEPT");
-        port.reject = true;
-        respond(mvc, firstRider, offer, accept).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("dispatch.order-unavailable"));
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            assertThatCode(() -> respond(mvc, firstRider, offer, accept).andExpect(status().isOk()))
+                    .doesNotThrowAnyException();
+            assertThat(storedStatus(offer)).isEqualTo("ACCEPTED");
+            assertThat(storedStatus(competitor)).isEqualTo("INVALIDATED");
+            assertThat(assignmentEvents(order)).hasSize(1);
+            tx.setRollbackOnly();
+        });
         assertThat(storedStatus(offer)).isEqualTo("PENDING");
         assertThat(storedStatus(competitor)).isEqualTo("PENDING");
-        port.reject = false;
+        assertThat(assignmentEvents(order)).isEmpty();
+        assertThat(jdbc.sql("SELECT rider_id, version FROM orders WHERE id = :id").param("id", order).query().singleRow())
+                .containsEntry("version", 1L).containsEntry("rider_id", null);
+        assertThat(jdbc.sql("SELECT count(*) FROM order_event WHERE order_id = :id").param("id", order)
+                .query(Long.class).single()).isZero();
         respond(mvc, firstRider, offer, accept).andExpect(status().isOk());
         assertThat(storedStatus(competitor)).isEqualTo("INVALIDATED");
     }
 
     @Test
-    void expiryIsEnforcedBeforeTheWorkerAndRecoveredOnAnotherStartupWithoutThePort() throws Exception {
+    void expiryIsEnforcedBeforeTheWorkerAndRecoveredOnAnotherStartupWithTheRealWriter() throws Exception {
         setAvailability(firstRider, site, true).andExpect(status().isOk());
         UUID due = issue(order, firstRider);
         UUID fresh = issue(order(), firstRider);
@@ -229,13 +409,12 @@ class PostgresDispatchTests {
         mvc.perform(get(ORDERS, order).header(AUTHORIZATION, dispatcher))
                 .andExpect(jsonPath("$.items[0].status").value("EXPIRED")).andExpect(jsonPath("$.items[0].version").value(1));
         assertThat(storedStatus(due)).isEqualTo("PENDING");
-        assertThat(port.calls).isEmpty();
+        assertThat(assignmentEvents(order)).isEmpty();
 
         try (var restarted = new SpringApplicationBuilder(LuxurydeliveryApplication.class).profiles("postgres", "dispatch")
                 .run("--server.address=127.0.0.1", "--server.port=0", "--spring.jpa.show-sql=false",
                         "--jwt.secret=" + env.getRequiredProperty("jwt.secret"),
                         "--app.dispatch.expiry-delay-ms=100")) {
-            assertThat(restarted.getBeansOfType(OrderAssignmentPort.class)).isEmpty();
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(storedStatus(due)).isEqualTo("EXPIRED"));
             assertThat(jdbc.sql("SELECT version FROM dispatch_offer WHERE id = :id").param("id", due)
                     .query(Long.class).single()).isEqualTo(1);
@@ -244,36 +423,32 @@ class PostgresDispatchTests {
             restoredMvc.perform(get(MINE).header(AUTHORIZATION, token(firstRider)))
                     .andExpect(jsonPath("$.items.length()").value(1))
                     .andExpect(jsonPath("$.items[0].offerId").value(fresh.toString()));
-            respond(restoredMvc, firstRider, fresh, action("ACCEPT")).andExpect(status().isServiceUnavailable())
-                    .andExpect(jsonPath("$.code").value("dispatch.assignment-unavailable"));
-            assertThat(storedStatus(fresh)).isEqualTo("PENDING");
-            respond(restoredMvc, firstRider, fresh, action("DECLINE")).andExpect(status().isOk());
+            respond(restoredMvc, firstRider, fresh, action("ACCEPT")).andExpect(status().isOk());
+            assertThat(storedStatus(fresh)).isEqualTo("ACCEPTED");
         }
     }
 
-    private List<Integer> race(String lockQuery, Callable<Integer> one, Callable<Integer> two) throws Exception {
+    private List<Integer> race(String holdQuery, long id, String lockQuery, Callable<Integer> one, Callable<Integer> two)
+            throws Exception {
         var start = new CyclicBarrier(2);
-        var hold = new Hold(new CountDownLatch(1), new CountDownLatch(1));
-        port.hold = hold;
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var first = pool.submit(() -> {
-                start.await(5, TimeUnit.SECONDS);
-                return one.call();
-            });
-            var second = pool.submit(() -> {
-                start.await(5, TimeUnit.SECONDS);
-                return two.call();
-            });
-            try {
-                assertThat(hold.entered().await(5, TimeUnit.SECONDS)).isTrue();
+            var requests = new TransactionTemplate(transactions).execute(transaction -> {
+                jdbc.sql(holdQuery).param("id", id).query(Long.class).single();
+                var first = pool.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return one.call();
+                });
+                var second = pool.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return two.call();
+                });
                 await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.sql("""
-                        SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database()
-                                       AND wait_event_type = 'Lock' AND query ILIKE :query)
+                        SELECT count(*) = 2 FROM pg_stat_activity WHERE datname = current_database()
+                                       AND wait_event_type = 'Lock' AND query ILIKE :query
                         """).param("query", lockQuery).query(Boolean.class).single());
-            } finally {
-                hold.release().countDown();
-            }
-            return List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS));
+                return List.of(first, second);
+            });
+            return List.of(requests.getFirst().get(15, TimeUnit.SECONDS), requests.getLast().get(15, TimeUnit.SECONDS));
         }
     }
 
@@ -284,8 +459,9 @@ class PostgresDispatchTests {
 
     private long order() {
         return jdbc.sql("""
-                INSERT INTO orders (restaurant_id, state_order, active, version, payment_status, delivery_street)
-                VALUES (:site, 'IN_KITCHEN', true, 1, 'CAPTURED', 'Destino sintético privado') RETURNING id
+                INSERT INTO orders (restaurant_id, state_order, active, version, payment_status, delivery_street, create_date)
+                VALUES (:site, 'IN_KITCHEN', true, 1, 'CAPTURED', 'Destino sintético privado', statement_timestamp())
+                RETURNING id
                 """).param("site", site).query(Long.class).single();
     }
 
@@ -319,6 +495,21 @@ class PostgresDispatchTests {
 
     private String token(long id) {
         return "Bearer " + jwt.generateToken(users.findById(id).orElseThrow());
+    }
+
+    private String adminToken() {
+        long id = user(UserRole.ADMIN);
+        jdbc.sql("INSERT INTO admin (id) VALUES (:id)").param("id", id).update();
+        return token(id);
+    }
+
+    private Map<String, ?> orderCommand(String action, long version) {
+        return Map.of("action", action, "requestId", UUID.randomUUID(), "expectedVersion", version);
+    }
+
+    private ResultActions legacyAction(String actor, long orderId, Map<String, ?> body) throws Exception {
+        return mvc.perform(post("/orders/{id}/actions", orderId).header(AUTHORIZATION, actor)
+                .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(body)));
     }
 
     private ResultActions setAvailability(long user, Long at, boolean available) throws Exception {
@@ -364,44 +555,17 @@ class PostgresDispatchTests {
         return jdbc.sql("SELECT status FROM dispatch_offer WHERE id = :id").param("id", offer).query(String.class).single();
     }
 
-    @TestConfiguration
-    static class TestPort {
-        @Bean
-        AssignmentDouble assignmentDouble(JdbcClient jdbc) {
-            return new AssignmentDouble(jdbc);
-        }
+    private void assertReleased(UUID offer) {
+        assertThat(jdbc.sql("""
+                SELECT status = 'ACCEPTED' AND assignment_id IS NOT NULL AND released_at IS NOT NULL
+                FROM dispatch_offer WHERE id = :id
+                """).param("id", offer).query(Boolean.class).single()).isTrue();
     }
 
-    static class AssignmentDouble implements OrderAssignmentPort {
-        final List<AcceptOffer> calls = new CopyOnWriteArrayList<>();
-        final JdbcClient jdbc;
-        volatile boolean reject;
-        volatile Hold hold;
-
-        AssignmentDouble(JdbcClient jdbc) {
-            this.jdbc = jdbc;
-        }
-
-        @Override
-        public void accept(AcceptOffer command) {
-            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
-            assertThat(jdbc.sql("SELECT assignment_id FROM dispatch_offer WHERE id = :id")
-                    .param("id", command.offerId()).query(UUID.class).single()).isEqualTo(command.assignmentId());
-            calls.add(command);
-            if (reject) {
-                throw new DispatchException(HttpStatus.CONFLICT, "dispatch.order-unavailable", "Pedido de prueba no asignable.");
-            }
-            if (hold != null) {
-                hold.entered().countDown();
-                try {
-                    assertThat(hold.release().await(15, TimeUnit.SECONDS)).isTrue();
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
-            }
-        }
+    private List<OrderEvent> assignmentEvents(long orderId) {
+        return jdbc.sql("""
+                SELECT envelope::text FROM order_event_outbox WHERE aggregate_id = :id
+                AND envelope->>'eventType' = 'dispatch.assignment-accepted' ORDER BY event_sequence
+                """).param("id", Long.toString(orderId)).query((row, i) -> eventJson.read(row.getString(1))).list();
     }
-
-    record Hold(CountDownLatch entered, CountDownLatch release) {}
 }
