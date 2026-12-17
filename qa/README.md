@@ -16,7 +16,7 @@ No requiere instalaciones adicionales, cuentas externas ni credenciales reales.
 | Etapa | Qué comprueba |
 | --- | --- |
 | Compra | Cotización en EUR, zona no cubierta, reintento sin duplicado y visibilidad por cliente. |
-| Operación | Cocina de la sede correcta, detalle sin dirección y rechazo de edición obsoleta. |
+| Operación | Permisos de cocina en `/api/v1/me`, detalle sin dirección y rechazo de edición obsoleta. |
 | Reparto | Reasignación con revocación del rider anterior, rechazo de recogida prematura, entrega y reintento. |
 | Reembolso | Cancelación tras captura simulada y lectura del estado final por el cliente. |
 
@@ -36,6 +36,7 @@ En un viewport móvil, recorre la carta, el acceso, la cesta, la compra
 simulada y la recuperación del pedido al recargar. Usa un backend demo recién
 arrancado para empezar con la cesta vacía; la prueba confirma un pedido nuevo.
 
-Estos casos son la referencia de la API anterior a `/api/v1`. Para el piloto
-se ejecuta además el [guion de aceptación móvil](mobile-acceptance.md) con
-proveedores de prueba y dispositivos Android e iOS.
+Los pedidos usan la API heredada y la comprobación de identidad usa
+`/api/v1/me`. Para el piloto se ejecuta además el
+[guion de aceptación móvil](mobile-acceptance.md) con proveedores de prueba
+y dispositivos Android e iOS.

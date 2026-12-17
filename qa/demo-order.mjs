@@ -61,6 +61,13 @@ const [customer, otherCustomer, kitchen, otherKitchen, dispatch, rider, otherRid
     'demo.admin', 'demo.reparto', 'demo.reparto.2',
   ].map(login));
 
+await request('/api/v1/me', { status: 401 });
+const kitchenScope = await request('/api/v1/me', { token: kitchen });
+assert.deepEqual(kitchenScope.globalRoles, []);
+assert.deepEqual(kitchenScope.memberships.map(({ restaurantId, roles }) => ({ restaurantId, roles })), [
+  { restaurantId: '101', roles: ['KITCHEN'] },
+]);
+
 const outside = await request('/orders/quote', {
   token: customer, status: 422,
   body: { ...cart, deliveryAddress: { ...cart.deliveryAddress, postalCode: '99999' } },
