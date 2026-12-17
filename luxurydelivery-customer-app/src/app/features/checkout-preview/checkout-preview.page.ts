@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IonContent } from '@ionic/angular/ion-content';
+import { CheckoutTotals } from '../checkout/checkout-totals';
 import { CheckoutPreviewMock, previewAddress, previewItems } from './checkout-preview.mock';
 import type { Checkout, Quote } from './checkout-preview.mock';
 
@@ -21,7 +22,7 @@ const serviceTime = new Intl.DateTimeFormat('es-ES', {
 });
 
 @Component({
-  imports: [CurrencyPipe, IonContent, RouterLink],
+  imports: [CheckoutTotals, CurrencyPipe, IonContent, RouterLink],
   providers: [CheckoutPreviewMock],
   templateUrl: './checkout-preview.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

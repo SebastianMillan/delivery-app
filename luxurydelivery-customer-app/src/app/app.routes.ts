@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { customerGuard } from './core/auth/customer-auth';
 import { checkoutPreviewRoutes } from './features/checkout-preview/checkout-preview.routes';
+import { checkoutV1Route } from './features/checkout-v1/checkout-v1.route';
 import { DiscoverPage } from './features/discover/discover/discover.page';
 
 export const routes: Routes = [
@@ -36,5 +37,6 @@ export const routes: Routes = [
     loadComponent: () => import('./features/orders/orders.page').then((page) => page.OrdersPage),
   },
   ...checkoutPreviewRoutes,
+  ...(checkoutV1Route ? [checkoutV1Route] : []),
   { path: '**', redirectTo: '' },
 ];

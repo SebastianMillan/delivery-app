@@ -57,6 +57,15 @@
                   "with": "src/app/features/checkout-preview/checkout-preview.routes.mock.ts"
                 }
               ]
+            },
+            "checkout-v1": {
+              "outputPath": "dist/luxurydelivery-customer-app-checkout-v1",
+              "fileReplacements": [
+                {
+                  "replace": "src/app/features/checkout-v1/checkout-v1.route.ts",
+                  "with": "src/app/features/checkout-v1/checkout-v1.route.local.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -76,6 +85,9 @@
             },
             "checkout-mock": {
               "buildTarget": "luxurydelivery-customer-app:build:development,checkout-mock"
+            },
+            "checkout-v1": {
+              "buildTarget": "luxurydelivery-customer-app:build:development,checkout-v1"
             }
           },
           "defaultConfiguration": "development"

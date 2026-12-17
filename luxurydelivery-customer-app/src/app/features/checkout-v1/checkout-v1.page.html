@@ -1,0 +1,180 @@
+<ion-content role="presentation">
+  <main class="page-insets mx-auto max-w-xl">
+    <header class="pb-6">
+      <a class="shop-link -ml-2" routerLink="/carrito">‹ Volver al carrito</a>
+      <p class="mt-4 text-sm font-semibold text-gold">Sandbox local · API v1</p>
+      <h1 #heading tabindex="-1" class="my-2 font-display text-3xl">Compra de prueba</h1>
+      <p class="text-muted">
+        Usa tu cesta del entorno de pruebas y una dirección ficticia. Esta pantalla no abre el pago
+        alojado.
+      </p>
+    </header>
+
+    @if (activeAccount()) {
+      @if (busy()) {
+        <p class="mb-3 text-sm text-muted">Consultando la API…</p>
+      }
+      <div role="alert">
+        @if (error(); as message) {
+          <p class="mb-4 rounded-xl border border-line bg-panel p-3 text-sm text-rose-300">
+            {{ message }}
+          </p>
+        }
+      </div>
+
+      @if (savedAttempt(); as saved) {
+        <section class="grid gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-6">
+          <h2 #stepHeading tabindex="-1" class="font-display text-2xl">Estado del intento</h2>
+          <div class="grid gap-2" role="status" aria-atomic="true">
+            @if (checkout(); as attempt) {
+              @switch (attempt.status) {
+                @case ('PENDING_PAYMENT') {
+                  <p class="font-semibold text-gold">Pago pendiente de verificación</p>
+                  <p class="text-sm text-muted">
+                    El pedido aún no está confirmado. Salir o cancelar en el navegador no confirma
+                    la cancelación del intento: consulta aquí el estado.
+                  </p>
+                  <p class="text-sm text-muted">
+                    Límite de pago:
+                    <time [attr.datetime]="attempt.payBy">{{
+                      attempt.payBy | date: 'short'
+                    }}</time>.
+                  </p>
+                }
+                @case ('COMPLETED') {
+                  <p class="font-semibold text-gold">Pedido #{{ attempt.orderId }} confirmado</p>
+                }
+                @case ('EXPIRED') {
+                  <p>El intento caducó sin pago confirmado.</p>
+                }
+                @case ('FAILED') {
+                  <p>El pago falló. No se creó ningún pedido.</p>
+                }
+                @case ('CLOSED_UNFULFILLED') {
+                  <p>Pago recibido fuera de plazo. No se creó ningún pedido.</p>
+                  @switch (attempt.refundStatus) {
+                    @case ('REFUND_PENDING') {
+                      <p>Reembolso pendiente.</p>
+                    }
+                    @case ('REFUNDED') {
+                      <p>Reembolso confirmado.</p>
+                    }
+                    @case ('REFUND_FAILED') {
+                      <p>El reembolso falló. Contacta con soporte.</p>
+                    }
+                  }
+                }
+              }
+            } @else if ('checkoutId' in saved) {
+              <p>Intento recuperado. Consulta la API para conocer su estado.</p>
+            } @else {
+              <p>El inicio está sin verificar. Puedes recuperarlo con la misma solicitud.</p>
+            }
+          </div>
+          @if ('checkoutId' in saved) {
+            <p class="wrap-anywhere text-sm text-muted">Intento: {{ saved.checkoutId }}</p>
+          }
+          <button type="button" class="shop-primary" [disabled]="busy()" (click)="consult()">
+            {{ 'checkoutId' in saved ? 'Consultar estado' : 'Recuperar intento' }}
+          </button>
+          @if (canStartAgain()) {
+            <button
+              type="button"
+              class="shop-link justify-center"
+              [disabled]="busy()"
+              (click)="startAgain()"
+            >
+              Revisar cesta para otra compra
+            </button>
+          }
+        </section>
+      } @else if (cart(); as basket) {
+        <section class="grid gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-6">
+          <h2 class="font-display text-2xl">{{ basket.restaurantName ?? 'Cesta' }}</h2>
+          @if (basket.items.length) {
+            <ul class="grid gap-2 text-sm" role="list">
+              @for (item of basket.items; track item.productId) {
+                <li>
+                  {{ item.quantity }} × {{ item.name
+                  }}{{ item.available ? '' : ' (no disponible)' }}
+                </li>
+              }
+            </ul>
+            <div class="grid gap-2 border-t border-line pt-4">
+              <label for="checkout-fixture" class="font-semibold">Dirección sintética</label>
+              <select
+                #selector
+                id="checkout-fixture"
+                class="shop-input"
+                [disabled]="busy()"
+                (change)="selectDestination(selector.selectedIndex)"
+              >
+                @for (fixture of fixtures; track fixture.value) {
+                  <option [value]="fixture.value" [selected]="destination() === fixture.value">
+                    {{ fixture.label }}
+                  </option>
+                }
+              </select>
+              @if (address(); as verified) {
+                <p class="text-sm text-muted">
+                  {{ verified.street }}, {{ verified.postalCode }} {{ verified.city }}
+                </p>
+              }
+              @if (candidates().length) {
+                <p>Elige uno de los destinos propuestos para continuar:</p>
+                @for (candidate of candidates(); track candidate.fixture) {
+                  <button
+                    type="button"
+                    class="shop-link"
+                    [disabled]="busy()"
+                    (click)="review(candidate.fixture)"
+                  >
+                    {{ candidate.street }}
+                  </button>
+                }
+              }
+            </div>
+            @if (quote(); as current) {
+              <h3 #stepHeading tabindex="-1" class="font-display text-xl">Revisa la cotización</h3>
+              <p class="text-sm text-muted">
+                Entrega estimada:
+                <time [attr.datetime]="current.window.startsAt">{{
+                  current.window.startsAt | date: 'shortTime'
+                }}</time>
+                –
+                <time [attr.datetime]="current.window.endsAt">{{
+                  current.window.endsAt | date: 'shortTime'
+                }}</time>. Cotización válida hasta
+                <time [attr.datetime]="current.expiresAt">{{
+                  current.expiresAt | date: 'shortTime'
+                }}</time>.
+              </p>
+              <app-checkout-totals [totals]="current.totals" />
+              @if (previousTotal(); as previous) {
+                <p class="rounded-xl bg-rail p-3 text-sm">
+                  El importe ha cambiado. Antes
+                  {{ previous.totalMinor / 100 | currency: previous.currency }}; ahora
+                  {{ current.totals.totalMinor / 100 | currency: current.totals.currency }}.
+                </p>
+              }
+              <button type="button" class="shop-primary" [disabled]="busy()" (click)="start()">
+                Iniciar intento ·
+                {{ current.totals.totalMinor / 100 | currency: current.totals.currency }}
+              </button>
+            } @else {
+              <button type="button" class="shop-primary" [disabled]="busy()" (click)="review()">
+                Verificar y cotizar
+              </button>
+            }
+          } @else {
+            <p>La cesta está vacía. Añade un producto de prueba desde la carta.</p>
+          }
+        </section>
+      } @else if (!busy()) {
+        <button type="button" class="shop-primary" (click)="open()">Reintentar</button>
+      }
+    } @else {
+      <p>Inicia sesión con una cuenta de cliente de pruebas para continuar.</p>
+    }
+  </main>
+</ion-content>

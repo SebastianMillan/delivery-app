@@ -6,6 +6,7 @@ import { Router, RouterLink } from '@angular/router';
 import { IonContent } from '@ionic/angular/ion-content';
 import { firstValueFrom, Observable } from 'rxjs';
 import { CustomerSession } from '../../core/auth/customer-session';
+import { checkoutV1Route } from '../checkout-v1/checkout-v1.route';
 import { POSTAL_CODE } from '../discover/customer-catalog';
 import { CustomerOrders, OrderCart, OrderQuote, orderError } from '../orders/customer-orders';
 import { CartQuantity } from './cart-quantity';
@@ -27,6 +28,7 @@ export class CartPage {
   private accountRevision = this.session.access.revision;
 
   protected readonly cart = signal<Cart | null>(null);
+  protected readonly checkoutV1Path = checkoutV1Route?.path;
   protected readonly busy = signal(false);
   protected readonly error = signal('');
   protected readonly confirmClear = signal(false);

@@ -38,7 +38,50 @@ La ruta solo se incluye al activar esta configuración.
    Tras simular la confirmación y consultar, el intento muestra **Reembolso pendiente** sin pedido.
    No se puede iniciar otro pago desde ese intento.
 
-La integración se valida más adelante con `CLI-01`, `CAT-03`, `GEO-01` y `PAY-02`.
+## Probar la compra por HTTP (`CLI-02`, opt-in)
+
+Arranca el backend local con `postgres,geo-sandbox` según [GEO-01](../luxurydelivery/geo-01.md).
+Si usas HTTP en loopback, arráncalo con `APP_AUTH_COOKIE_SECURE=false` para recuperar la sesión.
+Usa una base desechable y una cuenta ficticia `CLIENT`. La sede y el producto de prueba deben
+estar disponibles desde el catálogo actual por código postal; configura también el horario, la
+zona de GEO-01 y el mínimo de reparto de esa sede para la cotización precisa. Para este recorrido,
+deja `stripe-sandbox` desactivado.
+
+```bash
+CUSTOMER_API_PROXY_TARGET=http://127.0.0.1:8080 npm start -- --configuration checkout-v1 --host 127.0.0.1
+```
+
+1. Añade un producto de prueba, abre **Carrito** y pulsa **Cotizar o recuperar intento v1**.
+   También puedes abrir [la ruta directamente](http://localhost:4300/carrito/compra-v1) e iniciar
+   sesión con la cuenta de pruebas. Esta configuración tiene su propia salida de build.
+2. Selecciona una dirección sintética y pulsa **Verificar y cotizar**. La app lee la revisión de
+   `/cart`, manda solo la fixture a GEO y usa el `addressId` devuelto para cotizar. Prueba **Fuera
+   de la zona** para comprobar que la cesta se conserva, o **Dirección ambigua** para elegir un
+   candidato. Si cambia la tarifa, vuelve a cotizar y revisa el nuevo total antes de iniciar.
+3. Pulsa **Iniciar intento** dos veces. Verás un único identificador con **Pago pendiente de
+   verificación**. Cierra y vuelve a abrir la ruta en el mismo navegador y con la misma cuenta:
+   la app reconsulta el intento. Si se perdió la respuesta del POST, **Recuperar intento** vuelve
+   a enviar el mismo cuerpo y la misma clave. El almacenamiento local conserva una recuperación
+   por cuenta y API; no incluye datos de dirección, credenciales ni enlaces de pago.
+4. Sin proveedor, tras el límite de pago pulsa **Consultar estado** para ver que el intento
+   caducó. La pantalla solo confirma un pedido si el GET devuelve `COMPLETED` con `orderId`.
+   Abandonar o cancelar en el navegador no cambia el estado por sí solo: v1 no expone una
+   cancelación del intento. La apertura de Checkout alojado, SCA y retorno nativo quedan pendientes.
+
+Comprueba los tres builds y las pruebas Angular sin conectar Stripe:
+
+```bash
+npm run build
+npm run build -- --configuration checkout-mock
+npm run build -- --configuration checkout-v1
+npm test -- --watch=false
+```
+
+La prueba local con Chromium móvil y PostgreSQL/PostGIS verificó la entrada desde el carrito,
+el cambio de tarifa de 16,50 € a 17,25 €, un solo POST al pulsar dos veces y la recuperación
+del mismo intento tras perder la respuesta del POST (`201`, luego `200`). La otra cuenta recibió
+`404`. Al adelantar el vencimiento en la base desechable y reconsultar, la API devolvió `EXPIRED`
+sin crear ningún pedido. Las pruebas HTTP simuladas cubren la confirmación y el cargo tardío.
 
 ## Preparar Android o iOS
 

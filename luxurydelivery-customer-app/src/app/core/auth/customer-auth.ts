@@ -18,7 +18,9 @@ export const customerGuard: CanActivateFn = (_route, state) => {
 export const customerAuthInterceptor: HttpInterceptorFn = (request, next) => {
   const api = `${inject(API_BASE_URL)}/`;
   const path = request.url.slice(api.length);
-  if (!request.url.startsWith(api) || !/^(?:cart|orders)(?:\/|$)/.test(path)) {
+  const protectedPath =
+    /^(?:cart|orders)(?:\/|$)|^v1\/(?:me|addresses|quotes|checkouts(?:\/[^/]+)?)$/;
+  if (!request.url.startsWith(api) || !protectedPath.test(path)) {
     return next(request);
   }
 

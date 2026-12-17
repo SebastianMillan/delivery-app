@@ -93,27 +93,7 @@
         </div>
 
         @if (quote(); as current) {
-          @let totals = current.totals;
-          <dl class="grid gap-2 border-y border-line py-4 text-sm tabular-nums">
-            <div class="flex justify-between gap-3">
-              <dt>Subtotal</dt>
-              <dd>{{ totals.subtotalMinor / 100 | currency: totals.currency }}</dd>
-            </div>
-            <div class="flex justify-between gap-3">
-              <dt>Envío</dt>
-              <dd>{{ totals.deliveryFeeMinor / 100 | currency: totals.currency }}</dd>
-            </div>
-            <div class="flex justify-between gap-3 text-muted">
-              <dt>Impuestos incluidos</dt>
-              <dd>{{ totals.taxIncludedMinor / 100 | currency: totals.currency }}</dd>
-            </div>
-            <div class="flex items-baseline justify-between gap-3 font-semibold text-gold">
-              <dt class="text-base">Total</dt>
-              <dd class="font-display text-3xl">
-                {{ totals.totalMinor / 100 | currency: totals.currency }}
-              </dd>
-            </div>
-          </dl>
+          <app-checkout-totals [totals]="current.totals" />
           <p class="text-sm text-muted">
             Cotización válida hasta las
             <time [attr.datetime]="current.expiresAt">{{ time(current.expiresAt) }}</time>

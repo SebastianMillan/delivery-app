@@ -7,6 +7,9 @@
     <h1 #heading tabindex="-1" class="my-3 font-display text-3xl">
       {{ payment ? 'Revisa tu pedido' : 'Tu carrito' }}
     </h1>
+    @if (checkoutV1Path; as path) {
+      <a class="shop-primary my-3" [routerLink]="'/' + path">Cotizar o recuperar intento v1</a>
+    }
     @if (error()) {
       <p class="mb-4 rounded-xl border border-line bg-panel p-3 text-sm text-rose-300" role="alert">
         {{ error() }}

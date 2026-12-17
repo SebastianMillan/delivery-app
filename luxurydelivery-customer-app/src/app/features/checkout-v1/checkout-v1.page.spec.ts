@@ -1,0 +1,288 @@
+import { registerLocaleData } from '@angular/common';
+import localeEs from '@angular/common/locales/es';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { LOCALE_ID } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideIonicAngular } from '@ionic/angular/provide';
+import { firstValueFrom } from 'rxjs';
+import exchanges from '../../../../../contracts/fixtures/http.json';
+import type { components } from '../../../../../contracts/generated/api-v1';
+import { customerAuthInterceptor } from '../../core/auth/customer-auth';
+import { CustomerSession } from '../../core/auth/customer-session';
+import { API_BASE_URL } from '../../core/config/api-base-url';
+import type { Checkout, Quote, VerifiedAddress } from './checkout-v1.api';
+import { CheckoutV1Page } from './checkout-v1.page';
+
+registerLocaleData(localeEs);
+
+function body<T>(name: string): T {
+  const result = exchanges.find((exchange) => exchange.name === name)?.response.body;
+  if (!result) throw new Error(`Fixture no encontrada: ${name}`);
+  return result as T;
+}
+
+const address = body<VerifiedAddress>('address-verified');
+const quote = body<Quote>('quote');
+const pending = body<Extract<Checkout, { status: 'PENDING_PAYMENT' }>>('checkout-start');
+const me = {
+  userId: '871',
+  globalRoles: ['CLIENT'],
+  permissions: ['checkout:write'],
+  memberships: [],
+} satisfies components['schemas']['Me'];
+const base = '/test-api';
+const api = `${base}/v1`;
+const attemptUrl = `${api}/checkouts/${pending.checkoutId}`;
+const storageKey = `luxury-delivery.checkout-v1:${api}:${me.userId}`;
+const cart = {
+  revision: 'd0855e97-ce69-4d97-bab5-2fa120afde13',
+  restaurantId: 10,
+  restaurantName: 'Restaurante de pruebas',
+  postalCode: '00000',
+  items: [{ productId: 42, name: 'Bol de pruebas', quantity: 2, available: true }],
+};
+
+describe('checkout v1 por HTTP', () => {
+  let http: HttpTestingController;
+  let fixture: ComponentFixture<CheckoutV1Page>;
+  let page: HTMLElement;
+
+  beforeEach(async () => {
+    localStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([customerAuthInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        provideIonicAngular({ animated: false }),
+        { provide: API_BASE_URL, useValue: base },
+        { provide: LOCALE_ID, useValue: 'es-ES' },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    await login('cliente-prueba');
+  });
+
+  afterEach(() => {
+    try {
+      http.verify();
+    } finally {
+      TestBed.resetTestingModule();
+      localStorage.clear();
+    }
+  });
+
+  async function login(username: string) {
+    const request = firstValueFrom(TestBed.inject(CustomerSession).login(username, 'ficticia'));
+    http.expectOne({ method: 'POST', url: `${base}/auth/session/customer/login` }).flush({
+      accessToken: `token-${username}`,
+      expiresAt: '2035-01-01T00:00:00Z',
+      profile: { username, roles: ['CLIENT'] },
+    });
+    await request;
+  }
+
+  function request(method: string, url: string, username = 'cliente-prueba') {
+    const result = http.expectOne({ method, url });
+    expect(result.request.headers.get('Authorization')).toBe(`Bearer token-${username}`);
+    return result;
+  }
+
+  async function render() {
+    // HttpTestingController does not register follow-up promises as Angular pending tasks.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await fixture.whenStable();
+  }
+
+  async function enter() {
+    fixture = TestBed.createComponent(CheckoutV1Page);
+    page = fixture.nativeElement;
+    fixture.componentInstance.ionViewWillEnter();
+    request('GET', `${api}/me`).flush(me);
+    await render();
+  }
+
+  function button(label: string) {
+    const match = [...page.querySelectorAll('button')].find((item) =>
+      item.textContent?.includes(label),
+    );
+    if (!match) throw new Error(`Botón no encontrado: ${label}`);
+    return match;
+  }
+
+  async function enterWithCart() {
+    await enter();
+    request('GET', `${base}/cart`).flush(cart);
+    await render();
+  }
+
+  async function verify(fixtureName: string, action: string) {
+    button(action).click();
+    request('GET', `${base}/cart`).flush(cart);
+    await render();
+    const verification = request('POST', `${api}/addresses`);
+    expect(verification.request.body).toEqual({ fixture: fixtureName });
+    return verification;
+  }
+
+  async function showQuote(
+    action = 'Verificar y cotizar',
+    fixtureName = 'INSIDE',
+    response = quote,
+  ) {
+    (await verify(fixtureName, action)).flush(address, { status: 201, statusText: 'Created' });
+    await render();
+    const quotation = request('POST', `${api}/quotes`);
+    expect(quotation.request.body).toEqual({
+      addressId: address.addressId,
+      cartRevision: cart.revision,
+    });
+    quotation.flush(
+      { ...response, cartRevision: cart.revision },
+      { status: 201, statusText: 'Created' },
+    );
+    await render();
+  }
+
+  it('lee la cesta persistida y reenvía el mismo inicio tras un doble toque y una respuesta perdida', async () => {
+    await enterWithCart();
+    await showQuote();
+    expect(page.textContent).toContain('2 × Bol de pruebas');
+    expect(page.textContent).toMatch(/24,30\s?€/);
+
+    const start = button('Iniciar intento');
+    start.click();
+    start.click();
+    const creation = request('POST', `${api}/checkouts`);
+    const key = creation.request.headers.get('Idempotency-Key');
+    expect(key).toMatch(/^[a-f0-9-]{36}$/);
+    const payload = { quoteId: quote.quoteId, cartRevision: cart.revision };
+    expect(creation.request.body).toEqual(payload);
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({ key, request: payload });
+    creation.error(new ProgressEvent('network-error'));
+    await render();
+
+    fixture.destroy();
+    await enter();
+    await render();
+    http.expectNone(`${api}/checkouts`);
+    button('Recuperar intento').click();
+    const replay = request('POST', `${api}/checkouts`);
+    expect(replay.request.headers.get('Idempotency-Key')).toBe(key);
+    expect(replay.request.body).toEqual(payload);
+    replay.flush(pending);
+    await render();
+    request('GET', attemptUrl).flush(pending);
+    await render();
+    expect(JSON.parse(localStorage.getItem(storageKey)!)).toEqual({
+      checkoutId: pending.checkoutId,
+    });
+    expect(page.textContent).toContain('Pago pendiente de verificación');
+    expect(page.querySelector(`a[href="${pending.paymentUrl}"]`)).toBeNull();
+  });
+
+  it('recupera solo por GET y distingue el estado verificado de cualquier retorno del navegador', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({ checkoutId: pending.checkoutId }));
+    history.replaceState(null, '', '/carrito/compra-v1?payment=success');
+    try {
+      await enter();
+      request('GET', attemptUrl).flush(pending);
+      await render();
+      expect(page.textContent).toContain('Pago pendiente de verificación');
+      expect(page.textContent).not.toContain('Pedido #');
+
+      button('Consultar estado').click();
+      request('GET', attemptUrl).flush(body<Checkout>('checkout-paid'));
+      await render();
+      expect(page.textContent).toContain('Pedido #201 confirmado');
+      http.expectNone({ method: 'POST', url: `${api}/checkouts` });
+    } finally {
+      history.replaceState(null, '', '/');
+    }
+  });
+
+  it.each([
+    [
+      'EXPIRED',
+      { status: 'EXPIRED', paymentStatus: 'EXPIRED' },
+      'El intento caducó sin pago confirmado',
+    ],
+    ['FAILED', { status: 'FAILED', paymentStatus: 'FAILED' }, 'El pago falló'],
+    ['cargo tardío', body<Checkout>('checkout-late-charge'), 'Reembolso pendiente'],
+  ])('muestra %s según la respuesta del servidor', async (_label, status, message) => {
+    localStorage.setItem(storageKey, JSON.stringify({ checkoutId: pending.checkoutId }));
+    await enter();
+    request('GET', attemptUrl).flush({ ...pending, ...status, checkoutId: pending.checkoutId });
+    await render();
+    expect(page.textContent).toContain(message);
+    expect(page.textContent).not.toContain('Pedido #');
+  });
+
+  it('mantiene el intento de la primera cuenta fuera de la segunda y no confirma un 404', async () => {
+    localStorage.setItem(storageKey, JSON.stringify({ checkoutId: pending.checkoutId }));
+    await enter();
+    request('GET', attemptUrl).flush(
+      { code: 'checkout.not-found', detail: 'No se ha encontrado el intento.' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    await render();
+    expect(page.textContent).toContain('No se ha encontrado el intento.');
+    expect(page.textContent).not.toContain('Pedido #');
+    expect(localStorage.getItem(storageKey)).not.toBeNull();
+
+    await login('otra-cuenta');
+    await render();
+    expect(page.textContent).not.toContain(pending.checkoutId);
+    fixture.componentInstance.ionViewWillEnter();
+    request('GET', `${api}/me`, 'otra-cuenta').flush({ ...me, userId: '872' });
+    await render();
+    request('GET', `${base}/cart`, 'otra-cuenta').flush(cart);
+    await render();
+    http.expectNone(attemptUrl);
+    expect(page.textContent).toContain('Verificar y cotizar');
+    expect(localStorage.getItem(storageKey)).not.toBeNull();
+  });
+
+  it('conserva la cesta fuera de cobertura, permite elegir un candidato y exige recotizar un cambio', async () => {
+    await enterWithCart();
+    const selector = page.querySelector<HTMLSelectElement>('select')!;
+    selector.value = 'OUTSIDE';
+    selector.dispatchEvent(new Event('change'));
+    (await verify('OUTSIDE', 'Verificar y cotizar')).flush(address);
+    await render();
+    request('POST', `${api}/quotes`).flush(
+      { code: 'coverage.outside-zone', detail: 'Dirección fuera de cobertura.' },
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    await render();
+    expect(page.textContent).toContain('Dirección fuera de cobertura');
+    expect(page.textContent).toContain('2 × Bol de pruebas');
+    expect(page.textContent).not.toContain('Iniciar intento');
+
+    selector.value = 'AMBIGUOUS';
+    selector.dispatchEvent(new Event('change'));
+    (await verify('AMBIGUOUS', 'Verificar y cotizar')).flush(
+      body<components['schemas']['AddressVerificationProblem']>('address-ambiguous'),
+      { status: 422, statusText: 'Unprocessable Content' },
+    );
+    await render();
+    await showQuote('Calle de Prueba 2', 'EDGE');
+    expect(selector.value).toBe('EDGE');
+    button('Iniciar intento').click();
+    request('POST', `${api}/checkouts`).flush(
+      { code: 'quote.changed', detail: 'La tarifa ha cambiado. Revisa la cotización.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await render();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(page.textContent).not.toContain('Iniciar intento');
+    await showQuote('Verificar y cotizar', 'EDGE', {
+      ...quote,
+      totals: { ...quote.totals, totalMinor: 2580, deliveryFeeMinor: 400 },
+    });
+    expect(page.textContent).toMatch(/Antes 24,30\s?€;\s+ahora 25,80\s?€/);
+    http.expectNone({ method: 'POST', url: `${api}/checkouts` });
+  });
+});

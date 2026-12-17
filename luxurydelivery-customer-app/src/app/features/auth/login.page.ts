@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IonContent } from '@ionic/angular/ion-content';
 import { firstValueFrom } from 'rxjs';
 import { CustomerSession } from '../../core/auth/customer-session';
+import { checkoutV1Route } from '../checkout-v1/checkout-v1.route';
 
 @Component({
   imports: [FormField, FormRoot, IonContent, RouterLink],
@@ -45,6 +46,9 @@ export class LoginPage {
     const target = this.route.snapshot.queryParamMap.get('returnUrl') ?? '';
     const allowed =
       /^\/(?:perfil|carrito|restaurantes\/[1-9]\d*|pedidos(?:\/[1-9]\d*)?)(?:\?[^#]*)?$/;
-    await this.router.navigateByUrl(allowed.test(target) ? target : '/', { replaceUrl: true });
+    const checkoutTarget = checkoutV1Route && target.split('?')[0] === `/${checkoutV1Route.path}`;
+    await this.router.navigateByUrl(allowed.test(target) || checkoutTarget ? target : '/', {
+      replaceUrl: true,
+    });
   }
 }
