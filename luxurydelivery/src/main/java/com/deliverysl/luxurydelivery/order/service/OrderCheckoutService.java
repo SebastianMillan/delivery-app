@@ -1,6 +1,7 @@
 package com.deliverysl.luxurydelivery.order.service;
 
 import com.deliverysl.luxurydelivery.cart.service.CustomerCartService;
+import com.deliverysl.luxurydelivery.coverage.service.DeliveryEligibility;
 import com.deliverysl.luxurydelivery.order.dto.CreateOrderDTO;
 import com.deliverysl.luxurydelivery.order.dto.DeliverySettingsDTO;
 import com.deliverysl.luxurydelivery.order.dto.OrderCart;
@@ -55,6 +56,7 @@ public class OrderCheckoutService {
     private final CustomerCartService carts;
     private final EntityManager entityManager;
     private final JsonMapper json;
+    private final DeliveryEligibility eligibility;
 
     @Value("${app.orders.simulated-payment:false}")
     private boolean simulatedPayment;
@@ -169,16 +171,15 @@ public class OrderCheckoutService {
     }
 
     private OrderQuote quote(OrderCart cart, Restaurant restaurant, Instant now) {
-        var delivery = restaurant.getDelivery();
-        if (!restaurant.isActive() || delivery == null
-                || !delivery.isOpenAt(now.atZone(RestaurantDelivery.ZONE).toLocalTime())) {
-            throw new OrderWorkflowException(HttpStatus.CONFLICT, "order.restaurant-closed",
-                    "El restaurante no admite pedidos a domicilio en este momento.");
-        }
-        if (!delivery.getPostalCode().equals(cart.deliveryAddress().postalCode())) {
-            throw new OrderWorkflowException(HttpStatus.UNPROCESSABLE_ENTITY, "order.outside-delivery-area",
-                    "El restaurante no reparte en ese código postal.");
-        }
+        var coverage = switch (eligibility.checkPostalCode(restaurant, cart.deliveryAddress().postalCode(), now)) {
+            case DeliveryEligibility.Eligible eligible -> eligible;
+            case DeliveryEligibility.Ineligible ineligible -> throw switch (ineligible.reason()) {
+                case OUTSIDE_ZONE -> new OrderWorkflowException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "order.outside-delivery-area", "El restaurante no reparte en ese código postal.");
+                default -> new OrderWorkflowException(HttpStatus.CONFLICT, "order.restaurant-closed",
+                        "El restaurante no admite pedidos a domicilio en este momento.");
+            };
+        };
 
         var ids = new HashSet<Long>();
         for (OrderCart.Item item : cart.items()) {
@@ -202,17 +203,16 @@ public class OrderCheckoutService {
         }
 
         BigDecimal subtotal = lines.stream().map(OrderQuote.Item::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal fee = delivery.getFee();
+        BigDecimal fee = coverage.tariff().fee();
         BigDecimal total = subtotal.add(fee);
         if (total.compareTo(MAX_STORED_TOTAL) > 0) {
             throw new OrderWorkflowException(HttpStatus.CONFLICT, "order.total-out-of-range",
                     "El importe de la cesta excede el máximo admitido.");
         }
-        Instant estimatedFrom = now.plus(delivery.getLeadMinutes(), ChronoUnit.MINUTES);
-        // shortcut: fixed delivery window for the pilot, adjust it when preparation and transit data are available.
-        Instant estimatedUntil = estimatedFrom.plus(15, ChronoUnit.MINUTES);
-        String key = fingerprint(List.of(cart, lines, fee, delivery.getLeadMinutes(), delivery.getPickupAddress()));
-        return new OrderQuote(key, lines, subtotal, fee, total, CURRENCY, estimatedFrom, estimatedUntil);
+        String key = fingerprint(List.of(cart, lines, fee, coverage.tariff().leadMinutes(),
+                restaurant.getDelivery().getPickupAddress()));
+        return new OrderQuote(key, lines, subtotal, fee, total, CURRENCY, coverage.estimatedFrom(),
+                coverage.estimatedUntil());
     }
 
     private Client requireCustomer(User actor) {
