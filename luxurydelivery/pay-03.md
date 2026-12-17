@@ -9,7 +9,7 @@ El worker se activa con el mismo [sandbox Stripe y PostgreSQL de PAY-02](pay-02.
 3. El primer posible envío y la clave se conservan aunque se pierda la respuesta. Dentro de 23 horas se puede repetir el POST exacto con la misma clave si la lista sigue vacía. Fuera de la ventana solo se consulta el proveedor; una ausencia en la lista no autoriza una nueva devolución. No se genera otra clave.
 4. El POST y la lista sirven para recuperar el identificador. Solo la lectura canónica del reembolso cambia la proyección: `pending` y `requires_action` mantienen `REFUND_PENDING`; `succeeded` marca checkout y pedido, si existe, como `REFUNDED` y añade una entrada al historial del pedido. `failed` y `canceled` dejan `REFUND_FAILED` en el checkout; el estado legado del pedido queda en `REFUND_PENDING` porque sigue habiendo una devolución sin resolver. El resultado canónico se guarda antes de aplicar el puerto ORD; un reinicio puede repetir la proyección sin otra llamada a Stripe ni duplicar el historial.
 
-`stripe_refund_history` conserva la solicitud, las reservas de envío, el vínculo con Stripe, los estados observados, las discrepancias y la proyección. El worker concilia por sondeo, sin incorporar eventos nuevos al webhook ni a Kafka. La migración V95 es aditiva y se debe coordinar con la integración de DSP V90; V80 no cambia.
+`stripe_refund_history` conserva la solicitud, las reservas de envío, el vínculo con Stripe, los estados observados, las discrepancias y la proyección. El worker concilia por sondeo, sin incorporar eventos nuevos al webhook ni a Kafka. Flyway aplica la migración aditiva V95 después de DSP V90; V80 no cambia.
 
 ## Verificación local
 
