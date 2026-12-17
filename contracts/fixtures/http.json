@@ -509,7 +509,39 @@
         "createdAt": "2030-01-15T12:03:00Z",
         "acceptBy": "2030-01-15T12:08:00Z",
         "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
-        "availableActions": ["MARK_READY", "DELAY"]
+        "availableActions": ["MARK_READY"]
+      }
+    }
+  },
+  {
+    "name": "kitchen-reject",
+    "actor": "kitchen",
+    "operationId": "actOnOrder",
+    "parameters": {"path": {"orderId": "210"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000033", "expectedVersion": 0, "action": "REJECT", "reason": "No se puede preparar"},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "210", "restaurantId": "101", "view": "KITCHEN", "state": "CANCELLED", "version": 1,
+        "createdAt": "2030-01-15T12:03:00Z", "acceptBy": "2030-01-15T12:08:00Z",
+        "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}], "availableActions": []
+      }
+    }
+  },
+  {
+    "name": "client-cancel",
+    "actor": "client",
+    "operationId": "actOnOrder",
+    "parameters": {"path": {"orderId": "211"}},
+    "body": {"requestId": "00000000-0000-4000-8000-000000000034", "expectedVersion": 0, "action": "CANCEL", "reason": "Cambio de planes"},
+    "response": {
+      "status": 200,
+      "body": {
+        "orderId": "211", "restaurantId": "101", "view": "CLIENT", "state": "CANCELLED", "version": 1,
+        "createdAt": "2030-01-15T12:03:00Z", "refundStatus": "REFUND_PENDING", "availableActions": [],
+        "lines": [{"productId": "101", "name": "Bol de prueba", "quantity": 2}],
+        "totals": {"currency": "EUR", "subtotalMinor": 2180, "deliveryFeeMinor": 250, "taxIncludedMinor": 0, "totalMinor": 2430},
+        "window": {"startsAt": "2030-01-15T12:40:00Z", "endsAt": "2030-01-15T12:55:00Z"}
       }
     }
   },

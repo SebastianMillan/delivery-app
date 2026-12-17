@@ -1,6 +1,8 @@
 package com.deliverysl.luxurydelivery.order.service;
 
 import com.deliverysl.luxurydelivery.events.OrderEventOutbox;
+import com.deliverysl.luxurydelivery.order.dto.OperationalOrderCommand;
+import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO;
 import com.deliverysl.luxurydelivery.order.dto.OrderCommand;
 import com.deliverysl.luxurydelivery.order.dto.OrderDTO;
 import com.deliverysl.luxurydelivery.order.exception.OrderNotFoundException;
@@ -21,6 +23,7 @@ import com.deliverysl.luxurydelivery.user.model.User;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.RiderRepository;
 import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
+import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -46,6 +49,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class OrderService {
     private static final int EXPIRATION_BATCH_SIZE = 25;
+    private static final List<OrderAction> KITCHEN_ACTIONS =
+            List.of(OrderAction.ACCEPT, OrderAction.REJECT, OrderAction.MARK_READY);
 
     private static final List<StateOrder> CLOSED_STATES = Arrays.stream(StateOrder.values())
             .filter(StateOrder::isClosed).toList();
@@ -108,14 +113,69 @@ public class OrderService {
         Scope scope = scopeOf(actor);
         Order order = orders.findForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
         requireVisible(order, scope);
+        Instant now = checkoutTime.instant();
+        execute(order, scope, command, now, false);
+        return detail(order, scope, now);
+    }
 
+    @Transactional(noRollbackFor = AcceptanceExpired.class)
+    public OperationalOrderDTO actV1(User actor, Long orderId, OperationalOrderCommand request) {
+        OrderCommand command = operationalCommand(request);
+        boolean customerAction = command.action() == OrderAction.CANCEL;
+        var grants = access.resolve(actor.getId());
+        var permission = customerAction ? AccessPermission.ORDERS_CANCEL : AccessPermission.ORDERS_KITCHEN;
+        boolean authorized = customerAction ? grants.permissions().contains(permission)
+                : grants.memberships().stream().anyMatch(membership -> membership.permissions().contains(permission));
+        if (!authorized) {
+            throw forbidden();
+        }
+
+        Order order = orders.findForUpdate(orderId).orElseThrow(this::operationalNotFound);
+        Long restaurantId = order.getRestaurant() == null ? null : order.getRestaurant().getId();
+        boolean inScope = customerAction ? order.getClient() != null && actor.getId().equals(order.getClient().getId())
+                : grants.permitsAt(restaurantId, permission);
+        if (!order.isActive() || restaurantId == null || restaurantId == DefaultsIds.DEFAULT_RESTAURANT_ID || !inScope) {
+            throw operationalNotFound();
+        }
+        var scope = new Scope(actor, customerAction ? UserRole.CLIENT : UserRole.EMPLOYEE, restaurantId);
+        Instant now = checkoutTime.instant();
+        execute(order, scope, command, now, true);
+        return customerAction ? mapper.toClient(order) : mapper.toKitchen(order, kitchenActions(order, now));
+    }
+
+    private OrderCommand operationalCommand(OperationalOrderCommand request) {
+        var action = OrderAction.valueOf(request.action());
+        if (!isOperationalAction(action)) {
+            throw new OrderWorkflowException(HttpStatus.UNPROCESSABLE_ENTITY, "order.unsupported-action",
+                    "Esta acción aún no está habilitada en v1.");
+        }
+        var version = request.expectedVersion();
+        if (!version.isIntegralNumber() || !version.canConvertToLong()
+                || version.longValue() < 0 || version.longValue() > 9_007_199_254_740_991L) {
+            throw badCommand("La versión debe ser un entero no negativo.");
+        }
+        boolean hasReason = action == OrderAction.REJECT || action == OrderAction.CANCEL;
+        if ((!hasReason && request.reason() != null) || request.delayMinutes() != null) {
+            throw badCommand("La petición incluye campos que no corresponden a esta acción.");
+        }
+        if (hasReason && (request.reason() == null || request.reason().isBlank() || request.reason().strip().length() > 300)) {
+            throw new OrderWorkflowException(HttpStatus.UNPROCESSABLE_ENTITY, "order.invalid-reason",
+                    "Indica un motivo de hasta 300 caracteres.");
+        }
+        return new OrderCommand(request.requestId(), version.longValue(), action, null, request.reason(), null);
+    }
+
+    private OrderWorkflowException operationalNotFound() {
+        return new OrderWorkflowException(HttpStatus.NOT_FOUND, "order.not-found", "No se ha encontrado el pedido.");
+    }
+
+    private void execute(Order order, Scope scope, OrderCommand command, Instant now, boolean v1) {
         OrderAction action = command.action();
         if (!roleAllows(action, scope.role())) {
             throw forbidden();
         }
         String reason = command.reason() == null || command.reason().isBlank() ? null : command.reason().strip();
         validateCommand(command, reason);
-        Instant now = checkoutTime.instant();
         OrderEvent previous = order.getHistory().stream()
                 .filter(event -> command.requestId().equals(event.getRequestId()) && scope.id().equals(event.getActorId()))
                 .findFirst().orElse(null);
@@ -123,7 +183,7 @@ public class OrderService {
             if (!matches(previous, command, reason)) {
                 throw conflict("order.request-id-reused", "Ya se usó ese identificador para otra acción.");
             }
-            return detail(order, scope, now);
+            return;
         }
 
         if (order.getVersion() != command.expectedVersion()) {
@@ -133,7 +193,7 @@ public class OrderService {
             // Return a conflict after committing the system transition and its outbox event.
             throw new AcceptanceExpired();
         }
-        if (!stateAllows(order, action, scope.role(), now)) {
+        if (!stateAllows(order, action, scope.role(), now) || (v1 && !operableV1(order))) {
             throw conflict("order.invalid-transition", "Esta acción no está disponible en la situación actual del pedido.");
         }
 
@@ -146,10 +206,9 @@ public class OrderService {
                 .requestId(command.requestId()).expectedVersion(command.expectedVersion())
                 .reason(reason).delayMinutes(command.delayMinutes()).build());
         orders.flush();
-        if (action == OrderAction.ACCEPT && order.isVerifiedPayment()) {
+        if (isOperationalAction(action) && order.isVerifiedPayment()) {
             publishStateChange(order, command.requestId(), now);
         }
-        return detail(order, scope, now);
     }
 
     @Transactional
@@ -198,7 +257,9 @@ public class OrderService {
     private void apply(Order order, Scope scope, OrderCommand command, String reason, Instant now) {
         switch (command.action()) {
             case ACCEPT -> {
-                order.setEmployee((Employee) scope.user());
+                if (scope.user() instanceof Employee employee) {
+                    order.setEmployee(employee);
+                }
                 if (order.getPaymentStatus() == PaymentStatus.AUTHORIZED) {
                     order.setPaymentStatus(PaymentStatus.CAPTURED);
                 }
@@ -265,6 +326,33 @@ public class OrderService {
         };
     }
 
+    private boolean isOperationalAction(OrderAction action) {
+        return action == OrderAction.CANCEL || KITCHEN_ACTIONS.contains(action);
+    }
+
+    List<String> kitchenActions(Order order) {
+        return kitchenActions(order, checkoutTime.instant());
+    }
+
+    private List<String> kitchenActions(Order order, Instant now) {
+        if (!operableV1(order)) {
+            return List.of();
+        }
+        return KITCHEN_ACTIONS.stream()
+                .filter(action -> stateAllows(order, action, UserRole.EMPLOYEE, now))
+                .map(OrderAction::name)
+                .toList();
+    }
+
+    private boolean operableV1(Order order) {
+        return order.getStateOrder() != StateOrder.PENDING || hasConsumablePayment(order);
+    }
+
+    private boolean hasConsumablePayment(Order order) {
+        return order.isVerifiedPayment() ? order.getPaymentStatus() == PaymentStatus.CAPTURED
+                : simulatedPayment && order.getPaymentStatus() == PaymentStatus.AUTHORIZED;
+    }
+
     private boolean stateAllows(Order order, OrderAction action, UserRole role, Instant now) {
         StateOrder state = order.getStateOrder();
         boolean assigned = order.getRider() != null;
@@ -273,8 +361,7 @@ public class OrderService {
         boolean beforePickup = !state.isClosed() && state != StateOrder.ON_DELIVERY;
         return switch (action) {
             case ACCEPT -> state == StateOrder.PENDING && !incident && !acceptanceExpired(order, now)
-                    && ((simulatedPayment && !order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.AUTHORIZED)
-                    || (order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.CAPTURED));
+                    && hasConsumablePayment(order);
             case REJECT -> state == StateOrder.PENDING;
             case MARK_READY -> state == StateOrder.IN_KITCHEN && !incident;
             case ASSIGN -> state == StateOrder.IN_KITCHEN || state == StateOrder.READY;

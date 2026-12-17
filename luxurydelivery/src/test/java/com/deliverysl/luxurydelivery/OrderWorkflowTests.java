@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -92,7 +93,7 @@ class OrderWorkflowTests {
                 .andExpect(jsonPath("$.items[0].restaurantId").value("101"))
                 .andExpect(jsonPath("$.items[0].view").value("KITCHEN"))
                 .andExpect(jsonPath("$.items[0].acceptBy").value("2050-01-15T12:10:00Z"))
-                .andExpect(jsonPath("$.items[0].availableActions").isEmpty())
+                .andExpect(jsonPath("$.items[0].availableActions", contains("ACCEPT", "REJECT")))
                 .andExpect(jsonPath("$.items[0].lines.length()").value(2))
                 .andExpect(jsonPath("$.items[0].lines[0].productId").value("101"))
                 .andExpect(jsonPath("$.items[0].lines[0].name").value("Plato congelado"))
@@ -158,6 +159,60 @@ class OrderWorkflowTests {
                         .param("view", "KITCHEN").param("page", "999").param("size", "20"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
                 .andExpect(jsonPath("$.hasNext").value(false));
+    }
+
+    @Test
+    @Transactional
+    void v1KitchenWritesWithEffectiveSiteGrantWithoutWideningLegacyAuthorization() throws Exception {
+        JsonNode pending = create(login("demo.catalogo"));
+        long id = pending.path("id").asLong();
+        var accept = command(pending, "ACCEPT");
+        String kitchenAtOtherSite = login("demo.cocina.cadiz");
+        String platformAdmin = login("demo.admin");
+        mvc.perform(post("/api/v1/orders/{id}/actions", id).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(accept)))
+                .andExpect(status().isUnauthorized());
+        send("/api/v1/orders/" + id + "/actions", platformAdmin, accept).andExpect(status().isForbidden());
+        send("/api/v1/orders/" + id + "/actions", kitchenAtOtherSite, accept).andExpect(status().isNotFound());
+
+        access.grantMembership(102L, 104L, 101L, AccessRole.RESTAURANT_ADMIN);
+        send("/api/v1/orders/" + id + "/actions", kitchenAtOtherSite, accept).andExpect(status().isNotFound());
+        access.grantMembership(102L, 104L, 101L, AccessRole.KITCHEN);
+        act(pending, kitchenAtOtherSite, accept).andExpect(status().isNotFound());
+        send("/api/v1/orders/" + id + "/actions", kitchenAtOtherSite, accept)
+                .andExpect(status().isOk()).andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.view").value("KITCHEN")).andExpect(jsonPath("$.state").value("IN_KITCHEN"))
+                .andExpect(jsonPath("$.availableActions", contains("MARK_READY")))
+                .andExpect(jsonPath("$.deliveryAddress").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paymentStatus").doesNotHaveJsonPath());
+        access.revokeMembership(102L, 104L, 101L, AccessRole.KITCHEN);
+        send("/api/v1/orders/" + id + "/actions", kitchenAtOtherSite, accept).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @Transactional
+    void v1RejectsFieldsAndActionsOutsideTheCutAndLetsOnlyTheOwnerCancel() throws Exception {
+        String owner = login("demo.catalogo");
+        String kitchen = login("demo.cocina");
+        JsonNode pending = create(owner);
+        String path = "/api/v1/orders/" + pending.path("id").asLong() + "/actions";
+        var accept = command(pending, "ACCEPT");
+        send(path, kitchen, accept.deepCopy().put("expectedVersion", 0.1)).andExpect(status().isBadRequest());
+        send(path, kitchen, accept.deepCopy().put("restaurantId", "101")).andExpect(status().isBadRequest());
+        for (String action : List.of("ASSIGN", "PICK_UP", "CONFIRM_REFUND")) {
+            send(path, kitchen, accept.deepCopy().put("action", action)).andExpect(status().isBadRequest());
+        }
+        send(path, kitchen, command(pending, "DELAY").put("reason", "Demora").put("delayMinutes", 10))
+                .andExpect(status().isUnprocessableContent());
+        var cancel = command(pending, "CANCEL").put("reason", "Cambio de planes");
+        send(path, login("demo.otrocliente"), cancel).andExpect(status().isNotFound());
+        send(path, kitchen, cancel).andExpect(status().isForbidden());
+        send(path, owner, cancel).andExpect(status().isOk())
+                .andExpect(jsonPath("$.view").value("CLIENT")).andExpect(jsonPath("$.state").value("CANCELLED"))
+                .andExpect(jsonPath("$.totals.totalMinor").value(5350))
+                .andExpect(jsonPath("$.refundStatus").value("NONE"))
+                .andExpect(jsonPath("$.riderId").doesNotHaveJsonPath());
+        send(path, owner, cancel).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
     }
 
     @Test

@@ -39,12 +39,14 @@ public class OperationalOrderService {
     private final OrderRepository orders;
     private final OrderMapper mapper;
     private final AccessScopeService access;
+    private final OrderService commands;
 
     @Value("${app.orders.simulated-payment:false}")
     private boolean simulatedPayment;
 
     public OperationalOrderDTO.Page list(User actor, View view, Long restaurantId, StateOrder state, int page, int size) {
-        var restaurants = visibleRestaurants(actor, view);
+        var scope = access.resolve(actor.getId());
+        var restaurants = visibleRestaurants(scope, view);
         if (restaurantId != null) {
             if (!restaurants.contains(restaurantId)) {
                 throw notFound();
@@ -60,26 +62,27 @@ public class OperationalOrderService {
         var states = state == null ? defaultStates : Set.of(state);
         var slice = orders.findOperational(restaurants, states, null, simulatedPayment, pageable);
         fetchKitchenLines(view, slice.getContent());
-        var items = slice.stream().map(order -> response(order, view)).toList();
+        var items = slice.stream().map(order -> response(order, view, scope)).toList();
         return new OperationalOrderDTO.Page(items, page, size, slice.hasNext());
     }
 
     public OperationalOrderDTO detail(User actor, View view, Long orderId) {
-        var restaurants = visibleRestaurants(actor, view);
+        var scope = access.resolve(actor.getId());
+        var restaurants = visibleRestaurants(scope, view);
         var matches = orders.findOperational(restaurants, EnumSet.allOf(StateOrder.class), orderId, simulatedPayment,
                 PageRequest.of(0, 1));
         Order order = matches.stream().findFirst().orElseThrow(this::notFound);
         fetchKitchenLines(view, matches.getContent());
-        return response(order, view);
+        return response(order, view, scope);
     }
 
-    private List<Long> visibleRestaurants(User actor, View view) {
+    private List<Long> visibleRestaurants(AccessScope scope, View view) {
         var requiredPermission = switch (view) {
             case KITCHEN -> ORDERS_KITCHEN;
             case DISPATCH -> DISPATCH_WRITE;
             default -> throw new AccessDeniedException("Vista operativa no disponible.");
         };
-        var restaurants = access.resolve(actor.getId()).memberships().stream()
+        var restaurants = scope.memberships().stream()
                 .filter(membership -> membership.restaurantId() != DefaultsIds.DEFAULT_RESTAURANT_ID)
                 .filter(membership -> membership.permissions().contains(requiredPermission) || isRestaurantReader(membership))
                 .map(AccessScope.Membership::restaurantId)
@@ -101,8 +104,13 @@ public class OperationalOrderService {
         }
     }
 
-    private OperationalOrderDTO response(Order order, View view) {
-        return view == View.KITCHEN ? mapper.toKitchen(order) : mapper.toDispatch(order);
+    private OperationalOrderDTO response(Order order, View view, AccessScope scope) {
+        if (view == View.DISPATCH) {
+            return mapper.toDispatch(order);
+        }
+        var actions = scope.permitsAt(order.getRestaurant().getId(), ORDERS_KITCHEN)
+                ? commands.kitchenActions(order) : List.<String>of();
+        return mapper.toKitchen(order, actions);
     }
 
     private OrderWorkflowException notFound() {

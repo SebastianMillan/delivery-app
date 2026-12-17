@@ -385,12 +385,68 @@ class PostgresCheckoutTests {
     }
 
     @Test
+    void v1KitchenReplaysAcrossRoutesAndPublishesVerifiedTransitionsOnce() throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        String path = "/api/v1/orders/" + fixture.orderId() + "/actions";
+        var accept = acceptCommand();
+        var accepted = body(send(path, fixture.kitchen(), accept).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("IN_KITCHEN"))
+                .andExpect(jsonPath("$.availableActions[0]").value("MARK_READY")));
+        assertThat(body(send(path, fixture.kitchen(), accept).andExpect(status().isOk()))).isEqualTo(accepted);
+        accept(fixture, accept).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        var ready = Map.of("action", "MARK_READY", "requestId", UUID.randomUUID(), "expectedVersion", 1);
+        send(path, fixture.kitchen(), Map.of(
+                "action", "MARK_READY", "requestId", accept.get("requestId"), "expectedVersion", 1))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("order.request-id-reused"));
+        send(path, fixture.kitchen(), Map.of(
+                "action", "MARK_READY", "requestId", ready.get("requestId"), "expectedVersion", 0))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("order.stale-version"));
+        send(path, fixture.kitchen(), ready).andExpect(status().isOk())
+                .andExpect(jsonPath("$.state").value("READY")).andExpect(jsonPath("$.availableActions").isEmpty());
+        send(path, fixture.kitchen(), ready).andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+
+        var events = orderEvents(fixture.orderId());
+        assertThat(events).extracting(OrderEvent::eventSequence).containsExactly(1L, 2L, 3L);
+        assertThat(events).extracting(event -> event.payload().path("state").asString())
+                .containsExactly("PENDING", "IN_KITCHEN", "READY");
+        assertThat(events.getLast().correlationId()).isEqualTo(ready.get("requestId"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REJECT", "CANCEL"})
+    void v1ClosingActionsPreserveVerifiedRefundAndPublishOnlyOnce(String action) throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        String path = "/api/v1/orders/" + fixture.orderId() + "/actions";
+        boolean cancel = action.equals("CANCEL");
+        String token = cancel ? customer : fixture.kitchen();
+        var missingReason = Map.of("action", action, "requestId", UUID.randomUUID(), "expectedVersion", 0);
+        send(path, token, missingReason).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("order.invalid-reason"));
+        UUID requestId = UUID.randomUUID();
+        var command = Map.of("action", action, "requestId", requestId, "expectedVersion", 0, "reason", "No se puede servir");
+        var closed = body(send(path, token, command).andExpect(status().isOk())
+                .andExpect(jsonPath("$.view").value(cancel ? "CLIENT" : "KITCHEN"))
+                .andExpect(jsonPath("$.state").value("CANCELLED"))
+                .andExpect(jsonPath("$.availableActions").isEmpty())
+                .andExpect(jsonPath("$.deliveryAddress").doesNotHaveJsonPath()));
+        assertThat(closed.has("refundStatus")).isEqualTo(cancel);
+        if (cancel) {
+            assertThat(closed.path("refundStatus").asString()).isEqualTo("REFUND_PENDING");
+            assertThat(closed.at("/totals/totalMinor").asLong()).isEqualTo(2430);
+        }
+        assertThat(body(send(path, token, command).andExpect(status().isOk()))).isEqualTo(closed);
+        read(customer, fixture.checkoutId()).andExpect(jsonPath("$.refundStatus").value("REFUND_PENDING"));
+        assertStateEvent(fixture, "CANCELLED", requestId);
+    }
+
+    @Test
     void lateAcceptCommitsTheSystemClosureBeforeReturningConflictAndDoesNotRepeatIt() throws Exception {
         var fixture = orderAwaitingAcceptance();
         var command = acceptCommand();
         when(checkoutTime.instant()).thenReturn(ACCEPT_BY);
 
-        accept(fixture, command).andExpect(status().isConflict())
+        send("/api/v1/orders/" + fixture.orderId() + "/actions", fixture.kitchen(), command)
+                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("order.acceptance-expired"));
         accept(fixture, command).andExpect(status().isConflict());
         assertThat(orders.expireDueOrders()).isZero();

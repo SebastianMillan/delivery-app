@@ -287,7 +287,7 @@ export interface paths {
         };
         /**
          * Consultar pedidos visibles para el actor
-         * @description ORD-02 sirve las vistas KITCHEN y DISPATCH por membresía efectiva en sedes activas. Si no se indica restaurantId, consulta las sedes permitidas para esa vista. Por defecto cocina lista PENDING, IN_KITCHEN y READY; despacho lista IN_KITCHEN, READY y ON_DELIVERY. El filtro state selecciona un estado concreto. PENDING requiere una captura verificada o la simulación explícita. Orden descendente por createdAt e identificador. Los comandos v1 no se habilitan desde estas lecturas.
+         * @description ORD-02 sirve las vistas KITCHEN y DISPATCH por membresía efectiva en sedes activas. Si no se indica restaurantId, consulta las sedes permitidas para esa vista. Por defecto cocina lista PENDING, IN_KITCHEN y READY; despacho lista IN_KITCHEN, READY y ON_DELIVERY. El filtro state selecciona un estado concreto. PENDING requiere una captura verificada o la simulación explícita. Orden descendente por createdAt e identificador. Cocina anuncia las acciones habilitadas al actor.
          */
         get: operations["listOrders"];
         put?: never;
@@ -333,7 +333,7 @@ export interface paths {
         put?: never;
         /**
          * Ejecutar una acción de cocina o cancelar un pedido propio
-         * @description Pedidos aplica la transición con control de versión. Las acciones de reparto se reciben por asignación.
+         * @description ACCEPT, REJECT y MARK_READY requieren orders:kitchen efectivo en la sede del pedido. CANCEL exige orders:cancel y titularidad del pedido pendiente. El mismo requestId para el mismo actor y pedido recupera el estado actual si la petición coincide; un cambio de versión o el vencimiento de ACCEPT devuelve 409. REJECT y CANCEL requieren un motivo no vacío de hasta 300 caracteres en la implementación actual. DELAY sigue en el contrato objetivo y aún devuelve 422. Las acciones de reparto se reciben por asignación.
          */
         post: operations["actOnOrder"];
         delete?: never;
@@ -1652,6 +1652,7 @@ export interface operations {
                     "application/json": components["schemas"]["ClientOrder"] | components["schemas"]["KitchenOrder"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

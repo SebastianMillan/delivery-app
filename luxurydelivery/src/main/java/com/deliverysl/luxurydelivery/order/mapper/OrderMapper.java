@@ -2,9 +2,11 @@ package com.deliverysl.luxurydelivery.order.mapper;
 
 import com.deliverysl.luxurydelivery.order.dto.OrderCart;
 import com.deliverysl.luxurydelivery.order.dto.OrderDTO;
+import com.deliverysl.luxurydelivery.order.dto.CheckoutDTO;
 import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO;
 import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO.DispatchStatus;
 import com.deliverysl.luxurydelivery.order.dto.OperationalOrderDTO.View;
+import com.deliverysl.luxurydelivery.order.exception.OrderWorkflowException;
 import com.deliverysl.luxurydelivery.order.model.Order;
 import com.deliverysl.luxurydelivery.order.model.OrderAction;
 import com.deliverysl.luxurydelivery.order.model.OrderEvent;
@@ -12,8 +14,10 @@ import com.deliverysl.luxurydelivery.order.model.StateOrder;
 import com.deliverysl.luxurydelivery.orderline.dto.OrderlineDTO;
 import com.deliverysl.luxurydelivery.orderline.model.Orderline;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
@@ -78,16 +82,12 @@ public class OrderMapper {
                 rider ? List.of() : List.copyOf(line.getAllergenNames()));
     }
 
-    public OperationalOrderDTO.Kitchen toKitchen(Order order) {
-        var lines = order.getOrderlineList().stream().filter(Orderline::isActive)
-                .map(line -> new OperationalOrderDTO.Line(
-                        line.getProduct().getId().toString(), productName(line), line.getQuantity()))
-                .toList();
+    public OperationalOrderDTO.Kitchen toKitchen(Order order, List<String> actions) {
         // Use the legacy checkout window when a historical order has no saved deadline.
         Instant acceptBy = order.getAcceptBy() == null ? order.getCreateDate().plus(10, ChronoUnit.MINUTES)
                 : order.getAcceptBy();
         return new OperationalOrderDTO.Kitchen(order.getId().toString(), restaurantId(order).toString(),
-                order.getStateOrder(), order.getVersion(), order.getCreateDate(), View.KITCHEN, List.of(), lines, acceptBy);
+                order.getStateOrder(), order.getVersion(), order.getCreateDate(), View.KITCHEN, actions, lines(order), acceptBy);
     }
 
     public OperationalOrderDTO.Dispatch toDispatch(Order order) {
@@ -95,6 +95,49 @@ public class OrderMapper {
                 : order.getRider() == null ? DispatchStatus.UNASSIGNED : DispatchStatus.ASSIGNED;
         return new OperationalOrderDTO.Dispatch(order.getId().toString(), restaurantId(order).toString(),
                 order.getStateOrder(), order.getVersion(), order.getCreateDate(), View.DISPATCH, List.of(), status);
+    }
+
+    public OperationalOrderDTO.Client toClient(Order order) {
+        if (order.getCurrency() == null || order.getEstimatedFrom() == null || order.getEstimatedUntil() == null) {
+            throw unavailableReceipt();
+        }
+        var totals = new CheckoutDTO.Totals(order.getCurrency(), minorUnits(order.getSubtotal()),
+                minorUnits(order.getDeliveryFee()), 0, minorUnits(order.getTotal()));
+        var window = new CheckoutDTO.Window(order.getEstimatedFrom(), order.getEstimatedUntil());
+        String refundStatus = switch (order.getPaymentStatus()) {
+            case REFUND_PENDING -> "REFUND_PENDING";
+            case REFUNDED -> "REFUNDED";
+            case null, default -> "NONE";
+        };
+        return new OperationalOrderDTO.Client(order.getId().toString(), restaurantId(order).toString(),
+                order.getStateOrder(), order.getVersion(), order.getCreateDate(), View.CLIENT, List.of(), lines(order),
+                totals, window, refundStatus);
+    }
+
+    private List<OperationalOrderDTO.Line> lines(Order order) {
+        return order.getOrderlineList().stream().filter(Orderline::isActive)
+                .map(line -> new OperationalOrderDTO.Line(
+                        line.getProduct().getId().toString(), productName(line), line.getQuantity()))
+                .toList();
+    }
+
+    private long minorUnits(BigDecimal amount) {
+        if (amount != null) {
+            try {
+                long minor = amount.movePointRight(2).longValueExact();
+                if (minor >= 0 && minor <= 9_007_199_254_740_991L) {
+                    return minor;
+                }
+            } catch (ArithmeticException ignored) {
+                // A historical total that cannot be represented exactly is not a valid v1 receipt.
+            }
+        }
+        throw unavailableReceipt();
+    }
+
+    private OrderWorkflowException unavailableReceipt() {
+        return new OrderWorkflowException(HttpStatus.UNPROCESSABLE_ENTITY, "order.receipt-unavailable",
+                "El pedido no dispone de un recibo compatible con esta vista.");
     }
 
     private String productName(Orderline line) {

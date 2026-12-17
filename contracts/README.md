@@ -86,7 +86,13 @@ Las rutas de cotización e intentos usan Bearer, el carrito persistido (`/cart`)
 
 `GET /api/v1/orders` y `GET /api/v1/orders/{orderId}` sirven `view=KITCHEN|DISPATCH` con el Bearer de Spring. Se exige `orders:kitchen` o `dispatch:write` en la sede según la vista; un administrador con `orders:read` de esa sede puede consultar ambas. Una cuenta sin acceso a la vista recibe `403`. Al solicitar una sede o un pedido fuera de su ámbito recibe `404`. Sin sede explícita, la lista reúne las sedes autorizadas.
 
-La lista ordena primero los pedidos más recientes (desempate por `orderId`). Sin `state`, cocina muestra `PENDING`, `IN_KITCHEN` y `READY`; despacho muestra `IN_KITCHEN`, `READY` y `ON_DELIVERY`. Con filtro explícito se puede consultar un estado concreto. Un `PENDING` solo aparece si su captura fue verificada o si está autorizado con la simulación habilitada. Cocina recibe las líneas activas del pedido, sin datos de entrega ni de pago. Despacho solo proyecta el estado de asignación que ya existe. `availableActions` queda vacío en este corte de lectura; las fixtures del recorrido completo siguen ilustrando los comandos futuros.
+La lista ordena primero los pedidos más recientes (desempate por `orderId`). Sin `state`, cocina muestra `PENDING`, `IN_KITCHEN` y `READY`; despacho muestra `IN_KITCHEN`, `READY` y `ON_DELIVERY`. Con filtro explícito se puede consultar un estado concreto. Un `PENDING` solo aparece si su captura fue verificada o si está autorizado con la simulación habilitada. Cocina recibe las líneas activas del pedido, sin datos de entrega ni de pago. `availableActions` solo anuncia comandos que el actor puede ejecutar. Despacho y los lectores de sede sin `orders:kitchen` reciben un array vacío.
+
+### Comandos ORD-02
+
+`POST /api/v1/orders/{orderId}/actions` aplica `ACCEPT`, `REJECT` y `MARK_READY` con el permiso `orders:kitchen` en la sede del pedido. `CANCEL` se limita al cliente propietario de un `PENDING` elegible con `orders:cancel`. La respuesta usa `KitchenOrder` o `ClientOrder`. Las peticiones repetidas con la misma clave, actor, versión y contenido recuperan el estado actual. Si cambió la intención o la versión, se rechaza; un `ACCEPT` tardío devuelve `409` después de que se confirme el vencimiento.
+
+`REJECT` y `CANCEL` exigen un motivo no vacío, con hasta 300 caracteres para conservar la auditoría existente. `DELAY` permanece en el contrato objetivo y aún devuelve `422`. Los cuatro comandos usan el escritor de ORD y publican `order.state-changed` v1 para pedidos con captura verificada. DSP-01 sigue aislado; los comandos futuros de asignación deberán cruzar la frontera de ORD bajo el mismo bloqueo.
 
 ### Disponibilidad y ofertas DSP-01
 
