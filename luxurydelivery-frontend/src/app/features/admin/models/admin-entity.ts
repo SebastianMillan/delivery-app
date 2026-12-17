@@ -10,11 +10,25 @@ export type EntityKey =
 export interface AdminEntityDefinition {
   key: EntityKey;
   label: string;
-  description: string;
-  accentClass: string;
+  icon: string;
 }
 
-export interface AdminEntitySection extends AdminEntityDefinition {
-  total: number;
-  status: 'ok' | 'error';
+export interface AdminCatalogRow {
+  id: number;
+  name: string;
+  active?: boolean;
+  activate?: boolean;
+}
+
+export interface AdminCatalogEdit {
+  name: string;
+  description: string | null;
+  image: string | null;
+  price: number | null;
+  calories: number | null;
+  drinkSize: string | null;
+  alcoholic: boolean | null;
+  rating: number | null;
+  location: string | null;
+  phone: string | null;
 }

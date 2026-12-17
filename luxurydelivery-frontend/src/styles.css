@@ -4,9 +4,38 @@
 
 @layer primeng;
 
+@theme {
+  --color-admin-canvas: #080e1a;
+  --color-admin-rail: #0c1322;
+  --color-admin-panel: #111b2d;
+  --color-admin-gold: #e7c688;
+  --color-admin-ivory: #f7f1e4;
+  --font-display: Georgia, 'Times New Roman', serif;
+}
+
+@utility admin-focus {
+  @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-admin-gold;
+}
+
+@utility admin-eyebrow {
+  @apply text-xs font-semibold tracking-[0.18em] text-admin-gold uppercase;
+}
+
+@utility admin-row-action {
+  @apply admin-focus inline-grid size-11 shrink-0 place-items-center rounded-lg text-slate-300 hover:bg-white/8 disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+@utility admin-field {
+  @apply grid content-start gap-1.5 text-sm text-slate-200;
+}
+
+@utility admin-input {
+  @apply admin-focus min-h-11 w-full rounded-lg border border-white/15 bg-admin-rail px-3 py-2 text-sm text-admin-ivory;
+}
+
 html,
 body {
-  @apply min-h-full bg-slate-950 text-slate-100 antialiased;
+  @apply min-h-full bg-slate-950 text-slate-100 antialiased scheme-dark;
 }
 
 body {

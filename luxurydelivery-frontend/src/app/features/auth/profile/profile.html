@@ -1,0 +1,48 @@
+<div [class]="adminLayout ? '' : 'min-h-dvh bg-admin-canvas px-4 py-8 sm:px-8 sm:py-12'" [attr.role]="adminLayout ? null : 'main'">
+  @if (auth.profile(); as profile) {
+    <section class="mx-auto max-w-2xl" aria-labelledby="profile-title">
+      @if (!adminLayout) {
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <img src="luxury-mark.svg" alt="" width="44" height="44" />
+            <p class="font-display text-xl text-admin-ivory">Luxury Delivery</p>
+          </div>
+          <app-logout />
+        </div>
+      }
+      <div class="overflow-hidden rounded-xl border border-white/10 bg-admin-rail">
+        <header class="border-b border-admin-gold/20 bg-admin-panel p-5 sm:p-7">
+          <p class="admin-eyebrow">Cuenta</p>
+          <h1 id="profile-title" class="mt-2 font-display text-4xl text-admin-ivory">Mi perfil</h1>
+          <p class="mt-3 break-words text-slate-200">{{ profile.fullName || profile.username }}</p>
+        </header>
+        <dl class="divide-y divide-white/10 px-5 sm:px-7">
+          <div class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <dt class="text-sm text-slate-300">Usuario</dt>
+            <dd class="break-words text-sm text-admin-ivory">{{ profile.username }}</dd>
+          </div>
+          <div class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <dt class="text-sm text-slate-300">Correo electrónico</dt>
+            <dd class="break-words text-sm text-admin-ivory">{{ profile.email || 'Sin correo registrado' }}</dd>
+          </div>
+          <div class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <dt class="text-sm text-slate-300">Rol</dt>
+            <dd class="flex flex-wrap gap-2">
+              @for (role of profile.roles; track role) {
+                <span class="rounded-full bg-admin-gold/10 px-2.5 py-1 text-xs font-medium text-admin-gold">{{ roleLabels[role] }}</span>
+              } @empty {
+                <span class="text-sm text-slate-300">Sin roles asignados</span>
+              }
+            </dd>
+          </div>
+          @if (profile.createdAt) {
+            <div class="grid gap-1 py-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+              <dt class="text-sm text-slate-300">Cuenta creada</dt>
+              <dd class="text-sm text-admin-ivory">{{ profile.createdAt | date: 'dd/MM/yyyy' }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    </section>
+  }
+</div>

@@ -9,7 +9,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           return throwError(() => new Error('No se pudo conectar con el backend.'));
         }
 
-        const message = (typeof error.error === 'string' && error.error) || error.message;
+        const detail = error.error?.detail;
+        const message = (typeof detail === 'string' && detail) ||
+          (typeof error.error === 'string' && error.error) || error.message;
         return throwError(() => new Error(message || 'Error inesperado del servidor.'));
       }
 

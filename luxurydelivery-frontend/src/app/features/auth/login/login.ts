@@ -1,10 +1,60 @@
-import { Component } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { finalize } from 'rxjs';
+import { Auth } from '../../../core/services/auth';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [],
-  templateUrl: './login.html',
-  styleUrl: './login.css'
+  imports: [ReactiveFormsModule],
+  templateUrl: './login.html'
 })
-export class Login {}
+export class Login {
+  private readonly auth = inject(Auth);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+
+  readonly form = inject(NonNullableFormBuilder).group({
+    username: ['', [Validators.required, Validators.maxLength(255)]],
+    password: ['', [Validators.required, Validators.maxLength(255)]]
+  });
+  readonly showPassword = signal(false);
+  readonly pending = signal(false);
+  readonly error = signal('');
+
+  submit(): void {
+    if (this.pending()) return;
+
+    const { username, password } = this.form.getRawValue();
+    if (this.form.invalid || !username.trim()) {
+      this.error.set('Introduce tu usuario y contraseña.');
+      return;
+    }
+
+    this.error.set('');
+    this.pending.set(true);
+    this.auth.login(username.trim(), password).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.pending.set(false))
+    ).subscribe({
+      next: (profile) => {
+        const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
+        const canReturn = returnUrl && /^\/(?:dashboard|profile|products|management\/[a-z]+)$/.test(returnUrl);
+        const destination = profile.roles.includes('ADMIN')
+          ? canReturn ? returnUrl : '/dashboard'
+          : '/profile';
+        this.form.controls.password.reset();
+        void this.router.navigateByUrl(destination, { replaceUrl: true });
+      },
+      error: (error: unknown) => this.error.set(
+        error instanceof HttpErrorResponse && error.status === 401
+          ? 'El usuario o la contraseña no son correctos.'
+          : 'No se pudo iniciar sesión. Inténtalo de nuevo.'
+      )
+    });
+  }
+}

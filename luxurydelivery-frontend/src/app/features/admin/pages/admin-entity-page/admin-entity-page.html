@@ -1,49 +1,173 @@
-<header class="mb-6 flex flex-wrap items-end justify-between gap-4">
-  <div>
-    <p class="text-xs uppercase tracking-[0.2em] text-amber-300">Gestión de entidad</p>
-    <h2 class="mt-2 text-3xl font-light text-white">{{ entity()?.label ?? 'Entidad' }}</h2>
-    <p class="mt-2 text-sm text-slate-300">{{ entity()?.description ?? 'Sin descripción disponible.' }}</p>
-  </div>
+@let currentEntity = entity();
+<nav aria-label="Ruta de la página" class="mb-1">
+  <a routerLink="/dashboard" class="admin-focus inline-flex min-h-11 items-center gap-2 rounded-sm text-sm text-admin-gold hover:underline">
+    <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>
+    Vista general
+  </a>
+</nav>
 
-  <div class="flex gap-3">
-    <a class="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-200 hover:bg-white/5" routerLink="/dashboard">Volver</a>
-    <button
-      type="button"
-      class="rounded-xl border border-amber-200/40 bg-amber-100/10 px-4 py-2 text-sm text-amber-100 transition hover:bg-amber-100/20"
-      (click)="loadRecords()"
-    >
-      Recargar
-    </button>
-  </div>
-</header>
+<h1 #actionFocus tabindex="-1" class="mb-4 font-display text-4xl tracking-tight text-admin-ivory">
+  {{ currentEntity?.label ?? 'Sección del catálogo' }}
+</h1>
 
-@if (loading()) {
-  <p class="rounded-xl border border-white/10 bg-slate-900/60 p-4 text-sm text-slate-300">Cargando información...</p>
-} @else if (records().length === 0) {
-  <div class="rounded-xl border border-white/10 bg-slate-900/60 p-6">
-    <p class="text-sm text-slate-300">No hay registros para esta entidad o el backend todavía no expone datos.</p>
-  </div>
-} @else {
-  <div class="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60">
-    <div class="overflow-x-auto">
-      <table class="min-w-full divide-y divide-white/10 text-left text-sm">
-        <thead class="bg-white/5 text-xs uppercase tracking-wide text-slate-300">
-          <tr>
-            @for (column of recordKeys(records()[0]); track column) {
-              <th class="px-4 py-3 font-medium">{{ column }}</th>
-            }
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-white/10 text-slate-200">
-          @for (record of records().slice(0, 20); track $index) {
+@if (currentEntity) {
+  <p class="sr-only" role="status">{{ actionStatus() }}</p>
+  @if (actionError() && !rowDialog()) {
+    <p role="alert" class="mb-3 rounded-lg border border-rose-300/25 bg-rose-300/8 px-4 py-3 text-sm text-rose-200">{{ actionError() }}</p>
+  }
+  <section class="overflow-hidden rounded-xl border border-white/10 bg-admin-rail" [attr.aria-label]="currentEntity.label" [attr.aria-busy]="loading()">
+    @if (loading() && !records().length) {
+      <p role="status" class="px-4 py-5 text-sm text-slate-300">Cargando…</p>
+    } @else if (loadFailed()) {
+      <p role="status" class="px-4 py-5 text-sm text-slate-300">No se pudo cargar esta sección. Comprueba tu sesión.</p>
+    } @else if (!records().length) {
+      <p role="status" class="px-4 py-5 text-sm text-slate-300">Esta sección está vacía.</p>
+    } @else {
+      <div class="admin-focus overflow-x-auto focus-visible:-outline-offset-2" role="region" aria-label="Tabla del catálogo" tabindex="0">
+        <table class="w-full text-left text-sm">
+          <caption class="sr-only">{{ currentEntity.label }} del catálogo</caption>
+          <thead class="border-b border-white/10 bg-admin-panel text-slate-300">
             <tr>
-              @for (column of recordKeys(record); track column) {
-                <td class="max-w-60 truncate px-4 py-3" [title]="cellValue(record, column)">{{ cellValue(record, column) }}</td>
+              @for (column of columns(); track column) {
+                <th scope="col" class="px-4 py-3 text-xs font-semibold tracking-wider uppercase" [class.text-right]="column === 'price'">
+                  {{ columnLabels[column] }}
+                </th>
               }
+              <th scope="col" class="px-4 py-3 text-xs font-semibold tracking-wider uppercase">Estado</th>
+              <th scope="col" class="px-4 py-3 text-right text-xs font-semibold tracking-wider uppercase">Acciones</th>
             </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-  </div>
+          </thead>
+          <tbody class="divide-y divide-white/8 text-slate-200 tabular-nums">
+            @for (record of pageRecords(); track record.id) {
+              @let active = record.active ?? record.activate;
+              <tr class="even:bg-white/2 hover:bg-white/5">
+                @for (column of columns(); track column) {
+                  @let value = cellValue(record, column);
+                  <td class="max-w-60 truncate px-4 py-2" [class.text-right]="column === 'price'" [title]="value">{{ value }}</td>
+                }
+                <td class="px-4 py-2 whitespace-nowrap">
+                  @if (active === true) {
+                    <span class="rounded-full bg-emerald-300/10 px-2.5 py-1 text-xs font-medium text-emerald-200">Activo</span>
+                  } @else if (active === false) {
+                    <span class="rounded-full bg-slate-400/10 px-2.5 py-1 text-xs font-medium text-slate-300">Inactivo</span>
+                  } @else {
+                    <span class="text-slate-300">Sin estado</span>
+                  }
+                </td>
+                <td class="w-px px-2">
+                  <div class="flex justify-end gap-1">
+                    <button type="button" class="admin-row-action hover:text-admin-gold" [disabled]="pending() || loading()"
+                      [attr.aria-label]="'Editar ' + record.name" title="Editar" (click)="openDialog('edit', record)">
+                      <i class="pi pi-pencil" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="admin-row-action hover:text-amber-200" [disabled]="active !== true || pending() || loading()"
+                      [attr.aria-label]="'Desactivar ' + record.name" title="Desactivar" (click)="deactivate(record)">
+                      <i class="pi pi-ban" aria-hidden="true"></i>
+                    </button>
+                    <button type="button" class="admin-row-action hover:text-rose-200" [disabled]="pending() || loading()"
+                      [attr.aria-label]="'Eliminar ' + record.name" title="Eliminar" (click)="openDialog('delete', record)">
+                      <i class="pi pi-trash" aria-hidden="true"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (pageCount() > 1) {
+        <nav aria-label="Paginación" class="flex items-center justify-between gap-2 border-t border-white/10 px-3 py-1.5 sm:justify-end">
+          <button type="button" class="admin-row-action" aria-label="Página anterior" title="Página anterior"
+            [disabled]="page() === 1" (click)="changePage(-1)">
+            <i class="pi pi-angle-left" aria-hidden="true"></i>
+          </button>
+          <span aria-live="polite" class="min-w-24 text-center text-sm text-slate-300 tabular-nums">Página {{ page() }} de {{ pageCount() }}</span>
+          <button type="button" class="admin-row-action" aria-label="Página siguiente" title="Página siguiente"
+            [disabled]="page() === pageCount()" (click)="changePage(1)">
+            <i class="pi pi-angle-right" aria-hidden="true"></i>
+          </button>
+        </nav>
+      }
+    }
+  </section>
 }
+
+<dialog #dialogElement aria-labelledby="row-dialog-title"
+  class="m-auto max-h-[85dvh] w-[min(34rem,calc(100%_-_2rem))] overflow-y-auto rounded-xl border border-white/15 bg-admin-panel p-5 text-slate-100 scheme-dark backdrop:bg-black/65"
+  (close)="clearDialog()" (cancel)="pending() && $event.preventDefault()">
+  @let action = rowDialog();
+  <h2 id="row-dialog-title" class="font-display text-2xl text-admin-ivory">{{ action?.kind === 'delete' ? 'Eliminar registro' : 'Editar registro' }}</h2>
+  <form #editForm="ngForm" (ngSubmit)="confirmDialog()" class="mt-4">
+    @if (action?.kind === 'delete') {
+      <p class="text-sm leading-relaxed text-slate-300">¿Eliminar definitivamente <strong class="text-admin-ivory">{{ action?.row?.name }}</strong>? No se puede deshacer.</p>
+    } @else if (draft(); as fields) {
+      <fieldset [disabled]="pending()" class="grid gap-3 sm:grid-cols-2">
+        <label class="admin-field sm:col-span-2">Nombre
+          <input class="admin-input" name="name" [(ngModel)]="fields.name" required maxlength="255" />
+        </label>
+        <label class="admin-field sm:col-span-2">Descripción
+          <textarea class="admin-input min-h-18 resize-y" name="description" [(ngModel)]="fields.description" maxlength="255"></textarea>
+        </label>
+        @if (action?.key === 'product' || action?.key === 'food' || action?.key === 'drink') {
+          <label class="admin-field">Precio (€)
+            <input class="admin-input" type="number" min="0" step="0.01" name="price" [(ngModel)]="fields.price" required />
+          </label>
+        }
+        @if (action?.key === 'food') {
+          <label class="admin-field">Energía (kcal)
+            <input class="admin-input" type="number" min="0" step="1" name="calories" [(ngModel)]="fields.calories" required />
+          </label>
+        }
+        @if (action?.key === 'drink') {
+          <label class="admin-field">Tamaño
+            <select class="admin-input" name="drinkSize" [(ngModel)]="fields.drinkSize" required>
+              <option value="SMALL">Pequeño</option>
+              <option value="MEDIUM">Mediano</option>
+              <option value="LARGE">Grande</option>
+              <option value="EXTRA_LARGE">Extra grande</option>
+            </select>
+          </label>
+          <label class="flex min-h-11 items-center gap-2 text-sm sm:col-span-2">
+            <input type="checkbox" class="admin-focus size-4 accent-admin-gold" name="alcoholic" [(ngModel)]="fields.alcoholic" />
+            Contiene alcohol
+          </label>
+        }
+        @if (action?.key === 'restaurant') {
+          <label class="admin-field">Localidad
+            <input class="admin-input" name="location" [(ngModel)]="fields.location" maxlength="255" />
+          </label>
+          <label class="admin-field">Teléfono
+            <input class="admin-input" type="tel" name="phone" [(ngModel)]="fields.phone" maxlength="255" />
+          </label>
+          <label class="admin-field">Valoración (0–5)
+            <input class="admin-input" type="number" min="0" max="5" step="0.1" name="rating" [(ngModel)]="fields.rating" />
+          </label>
+        }
+        @if (action?.key !== 'type' && action?.key !== 'category') {
+          <label class="admin-field">Imagen
+            <input class="admin-input" name="image" [(ngModel)]="fields.image" maxlength="255" />
+          </label>
+        }
+      </fieldset>
+    } @else if (pending()) {
+      <p role="status" class="text-sm text-slate-300">Cargando…</p>
+    }
+
+    @if (actionError()) {
+      <p role="alert" class="mt-3 text-sm text-rose-200">{{ actionError() }}</p>
+    }
+
+    <div class="mt-5 flex flex-wrap justify-end gap-2">
+      <button type="button" autofocus class="admin-focus min-h-11 rounded-lg border border-white/15 px-4 text-sm text-slate-200 hover:bg-white/5 disabled:opacity-50"
+        [disabled]="pending()" (click)="closeDialog()">Cancelar</button>
+      @if (action?.kind === 'delete') {
+        <button type="submit" class="admin-focus min-h-11 rounded-lg bg-rose-200 px-4 text-sm font-semibold text-slate-950 hover:bg-rose-100 disabled:opacity-50"
+          [disabled]="pending()">Eliminar</button>
+      } @else if (draft(); as fields) {
+        <button type="submit" class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 text-sm font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+          [disabled]="pending() || editForm.invalid || !fields.name.trim()">Guardar cambios</button>
+      }
+    </div>
+  </form>
+</dialog>

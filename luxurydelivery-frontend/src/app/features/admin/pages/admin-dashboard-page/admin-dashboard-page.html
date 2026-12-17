@@ -1,36 +1,59 @@
-<header class="mb-8 rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-  <p class="text-xs uppercase tracking-[0.2em] text-amber-300">Panel administrativo</p>
-  <h2 class="mt-3 text-3xl font-light text-white">Operación premium en tiempo real</h2>
-  <p class="mt-3 max-w-3xl text-sm text-slate-300">
-    Supervisa las entidades clave del backend en una única vista. Diseño minimalista, contraste alto y foco en métricas
-    accionables.
-  </p>
+<header class="relative isolate overflow-hidden rounded-2xl border border-admin-gold/20 bg-admin-panel bg-linear-to-br from-admin-panel via-admin-rail to-slate-950">
+  <svg
+    viewBox="0 0 520 340"
+    aria-hidden="true"
+    class="pointer-events-none absolute right-0 bottom-0 -z-10 hidden h-full w-[54%] text-admin-gold sm:block"
+  >
+    <defs>
+      <radialGradient id="cloche-halo">
+        <stop stop-color="currentColor" stop-opacity=".16" />
+        <stop offset="1" stop-color="currentColor" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="cloche-metal" x2="1" y2="1">
+        <stop stop-color="currentColor" stop-opacity=".28" />
+        <stop offset=".52" stop-color="currentColor" stop-opacity=".09" />
+        <stop offset="1" stop-color="currentColor" stop-opacity=".02" />
+      </linearGradient>
+    </defs>
+    <ellipse cx="273" cy="170" rx="240" ry="166" fill="url(#cloche-halo)" />
+    <g fill="none" stroke="currentColor">
+      <circle cx="270" cy="171" r="151" opacity=".14" />
+      <circle cx="270" cy="171" r="133" opacity=".26" />
+      <circle cx="270" cy="171" r="119" stroke-dasharray="1 6" opacity=".34" />
+      <path d="M92 93h30m-15-15v30m311 100h27m-13-13v26M390 56h18m-9-9v18" opacity=".45" />
+      <path d="m141 213 6-7 6 7-6 7zm242-104 5-6 5 6-5 6zM269 30l4 4-4 4-4-4z" fill="currentColor" stroke="none" opacity=".6" />
+      <path d="M169 211c7-46 45-82 93-85h14c48 3 86 39 93 85z" fill="url(#cloche-metal)" stroke-width="1.5" />
+      <path d="M184 203c12-34 40-59 74-65m-65 65c7-17 19-30 33-39" opacity=".44" />
+      <path d="M261 125v-6a8 8 0 0 1 16 0v6m-20 1h24" stroke-width="1.5" />
+      <path d="M155 211h228l-12 11H167z" fill="url(#cloche-metal)" stroke-width="1.5" />
+      <path d="M177 230h184m-160 7h136m-97 15h58" opacity=".43" />
+    </g>
+  </svg>
 
-  <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    <div class="rounded-xl border border-white/10 bg-slate-900/60 p-4">
-      <p class="text-sm text-slate-400">Secciones conectadas</p>
-      <p class="mt-2 text-2xl font-light text-white">{{ onlineSections() }}/{{ sections().length }}</p>
-    </div>
-    <div class="rounded-xl border border-white/10 bg-slate-900/60 p-4">
-      <p class="text-sm text-slate-400">Total registros visibles</p>
-      <p class="mt-2 text-2xl font-light text-white">{{ totalRecords() }}</p>
-    </div>
-    <button
-      type="button"
-      class="rounded-xl border border-amber-200/40 bg-amber-100/10 p-4 text-left text-sm text-amber-100 transition hover:bg-amber-100/20"
-      (click)="loadSections()"
+  <div class="p-6 sm:max-w-[58%] sm:p-8 lg:p-10 xl:p-12">
+    <p class="admin-eyebrow flex items-center gap-3">
+      <span class="h-px w-6 bg-admin-gold/60" aria-hidden="true"></span>
+      Operaciones
+    </p>
+    <h1 class="mt-4 font-display text-4xl leading-none tracking-tight text-balance text-admin-ivory sm:text-5xl xl:text-6xl">Vista general</h1>
+    <p class="mt-4 max-w-md text-base leading-relaxed text-pretty text-slate-300">
+      Accede a las secciones de gestión de productos, restaurantes y cartas.
+    </p>
+    <a
+      routerLink="/management/product"
+      class="admin-focus mt-6 inline-flex min-h-11 items-center gap-3 rounded-lg bg-admin-gold px-4 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-100"
     >
-      Actualizar métricas
-    </button>
+      Ver productos
+      <i class="pi pi-arrow-up-right text-xs" aria-hidden="true"></i>
+    </a>
   </div>
 </header>
 
-@if (loading()) {
-  <p class="rounded-xl border border-white/10 bg-slate-900/60 p-4 text-sm text-slate-300">Cargando secciones...</p>
-} @else {
-  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-    @for (section of sections(); track section.key) {
+<section class="mt-6" aria-labelledby="admin-catalog-title">
+  <h2 id="admin-catalog-title" class="mb-3 font-display text-2xl text-admin-ivory">Catálogo</h2>
+  <div class="grid gap-2 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
+    @for (section of entities; track section.key) {
       <app-entity-section-card [section]="section" />
     }
-  </section>
-}
+  </div>
+</section>

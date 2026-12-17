@@ -3,18 +3,29 @@ import { Login } from './features/auth/login/login';
 import { AdminShell } from './features/admin/components/admin-shell/admin-shell';
 import { AdminDashboardPage } from './features/admin/pages/admin-dashboard-page/admin-dashboard-page';
 import { AdminEntityPage } from './features/admin/pages/admin-entity-page/admin-entity-page';
+import { adminGuard, adminLayoutMatch, authGuard, guestGuard } from './core/guards/auth-guard';
+import { ProfilePage } from './features/auth/profile/profile';
 
 export const routes: Routes = [
-  { path: 'login', component: Login },
+  { path: 'login', component: Login, canActivate: [guestGuard], title: 'Acceso | Luxury Delivery' },
   {
     path: '',
     component: AdminShell,
+    canActivateChild: [adminGuard],
     children: [
-      { path: 'dashboard', component: AdminDashboardPage },
-      { path: 'management/:entityKey', component: AdminEntityPage },
+      { path: 'dashboard', component: AdminDashboardPage, title: 'Vista general | Luxury Delivery' },
+      { path: 'management/:entityKey', component: AdminEntityPage, title: 'Catálogo | Luxury Delivery' },
+      {
+        path: 'profile',
+        component: ProfilePage,
+        canMatch: [adminLayoutMatch],
+        data: { adminLayout: true },
+        title: 'Mi perfil | Luxury Delivery'
+      },
       { path: 'products', redirectTo: 'management/product', pathMatch: 'full' },
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' }
     ]
   },
+  { path: 'profile', component: ProfilePage, canActivate: [authGuard], title: 'Mi perfil | Luxury Delivery' },
   { path: '**', redirectTo: 'dashboard' }
 ];
