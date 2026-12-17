@@ -89,6 +89,10 @@ public class CheckoutAttempt {
         }
     }
 
+    public void applyRefund(RefundStatus result) {
+        refundStatus = result;
+    }
+
     @Embeddable
     public record Capture(@Column(length = 200, unique = true) String chargeReference, Instant capturedAt,
                           Long capturedAmountMinor, @Column(length = 3) String capturedCurrency) {}

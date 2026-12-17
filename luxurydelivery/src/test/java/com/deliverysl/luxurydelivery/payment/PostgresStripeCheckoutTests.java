@@ -3,8 +3,12 @@ package com.deliverysl.luxurydelivery.payment;
 import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage.VerifiedPoint;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver.VerifiedAddress;
+import com.deliverysl.luxurydelivery.order.dto.OrderCommand;
+import com.deliverysl.luxurydelivery.order.model.OrderAction;
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort;
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort.VerifiedCapture;
+import com.deliverysl.luxurydelivery.order.service.CheckoutRefundPort;
+import com.deliverysl.luxurydelivery.order.service.OrderService;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.UserRepository;
@@ -36,6 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -98,6 +104,9 @@ class PostgresStripeCheckoutTests {
     @Autowired private StripeCheckoutAdapter stripe;
     @Autowired private Transport transport;
     @Autowired private CheckoutPaymentPort orders;
+    @Autowired private CheckoutRefundPort orderRefunds;
+    @Autowired private OrderService orderService;
+    @Autowired private StripeRefundWorker refunds;
     @Autowired private TransactionTemplate transactions;
     @MockitoBean private VerifiedAddressResolver addresses;
 
@@ -149,6 +158,14 @@ class PostgresStripeCheckoutTests {
 
     @AfterEach
     void removeThisClientsPaymentWork() {
+        jdbc.sql("""
+                DELETE FROM stripe_refund_history
+                WHERE checkout_id IN (SELECT id FROM checkout_attempt WHERE client_id = :client)
+                """).param("client", clientId).update();
+        jdbc.sql("""
+                DELETE FROM stripe_refund_operation
+                WHERE checkout_id IN (SELECT id FROM checkout_attempt WHERE client_id = :client)
+                """).param("client", clientId).update();
         jdbc.sql("""
                 DELETE FROM stripe_checkout_payment
                 WHERE checkout_id IN (SELECT id FROM checkout_attempt WHERE client_id = :client)
@@ -386,6 +403,228 @@ class PostgresStripeCheckoutTests {
 
     private static boolean isExpiration(StripeRequest request) {
         return "POST".equals(request.method().name()) && request.url().getPath().endsWith("/expire");
+    }
+
+    @Test
+    void recoversALateRefundByChargeAfterLostResponseAndReplaysTheProjectionWithoutStripe() throws Exception {
+        UUID checkout = captureForRefund(true);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        transport.reply = request -> {
+            if (isRefundPost(request)) {
+                entered.countDown();
+                await(release);
+                throw new ApiConnectionException("simulated lost refund response");
+            }
+            return refundResponse(request, checkout, null);
+        };
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var first = pool.submit(refunds::runNext);
+            try {
+                await(entered);
+                refundWorker(orderRefunds).runNext();
+                assertThat(refundPosts()).hasSize(1);
+            } finally {
+                release.countDown();
+            }
+            first.get(10, TimeUnit.SECONDS);
+        }
+        assertRefundStatus(checkout, "REFUND_PENDING");
+        assertThat(refundHistory(checkout)).containsExactly("REQUESTED", "SUBMISSION_RESERVED", "CREATE_UNCERTAIN");
+        var post = refundPosts().getFirst();
+        assertThat(post.headers().firstValue("Idempotency-Key")).contains("checkout-refund:v1:" + checkout);
+        assertThat(URLDecoder.decode(post.content().stringContent(), StandardCharsets.UTF_8)).contains(
+                "charge=ch_" + checkout, "amount=1340",
+                "metadata[luxury_refund_operation]=checkout-refund:v1:" + checkout);
+
+        makeRefundDue(checkout);
+        transport.reply = request -> refundResponse(request, checkout, "pending");
+        refundWorker(orderRefunds).runNext();
+        assertRefundStatus(checkout, "REFUND_PENDING");
+        assertThat(refundHistory(checkout)).endsWith("REFUND_LINKED", "PENDING");
+
+        CheckoutRefundPort interrupted = mock(CheckoutRefundPort.class, delegatesTo(orderRefunds));
+        doAnswer(call -> {
+            orderRefunds.apply(call.getArgument(0));
+            throw new IllegalStateException("simulated restart after ORD committed");
+        }).when(interrupted).apply(any());
+        makeRefundDue(checkout);
+        transport.reply = request -> refundResponse(request, checkout, "succeeded");
+        refundWorker(interrupted).runNext();
+        assertThat(refundPosts()).hasSize(1);
+
+        transport.requests.clear();
+        transport.reply = Transport::unexpected;
+        makeRefundDue(checkout);
+        refundWorker(orderRefunds).runNext();
+        assertThat(transport.requests).isEmpty();
+        assertRefundStatus(checkout, "REFUNDED");
+        assertThat(ordersFor(checkout)).isZero();
+        assertThat(refundHistory(checkout)).endsWith("SUCCEEDED", "LOCAL_ERROR", "PROJECTED");
+    }
+
+    @Test
+    void kitchenDeadlineProjectsTheCanonicalRefundAndAddsOneOrderHistoryEntry() throws Exception {
+        UUID checkout = captureForRefund(false);
+        NOW.set(START.plusSeconds(600));
+        orderService.expireDueOrders();
+        assertRefundStatus(checkout, "REFUND_PENDING");
+        transport.reply = request -> isRefundPost(request) ? response(refund(checkout, "succeeded"))
+                : request.url().getPath().equals(refundPath(checkout)) ? response(refund(checkout, "pending"))
+                : refundResponse(request, checkout, null);
+        refunds.runNext();
+        assertRefundStatus(checkout, "REFUND_PENDING");
+        assertThat(orderPayment(checkout)).isEqualTo("REFUND_PENDING");
+
+        makeRefundDue(checkout);
+        transport.reply = request -> refundResponse(request, checkout, "succeeded");
+        refunds.runNext();
+        refunds.runNext();
+        assertRefundStatus(checkout, "REFUNDED");
+        assertThat(refundPosts()).hasSize(1);
+        assertThat(orderPayment(checkout)).isEqualTo("REFUNDED");
+        assertThat(jdbc.sql("""
+                SELECT e.action FROM order_event e JOIN orders o ON o.id = e.order_id
+                WHERE o.checkout_id = :id ORDER BY e.id
+                """).param("id", checkout).query(String.class).list())
+                .containsExactly("CREATED", "CANCEL", "CONFIRM_REFUND");
+        assertThat(refundHistory(checkout)).containsExactly(
+                "REQUESTED", "SUBMISSION_RESERVED", "REFUND_LINKED", "PENDING", "SUCCEEDED", "PROJECTED");
+    }
+
+    @Test
+    void retriesTheSameRefundKeyInWindowAndOnlyReadsAfterTheWindowCloses() throws Exception {
+        UUID checkout = captureForRefund(true);
+        transport.reply = request -> {
+            if (isRefundPost(request)) throw new ApiConnectionException("simulated uncertain result");
+            return refundResponse(request, checkout, null);
+        };
+        refunds.runNext();
+        NOW.set(NOW.get().plusSeconds(60));
+        makeRefundDue(checkout);
+        refundWorker(orderRefunds).runNext();
+        assertThat(refundPosts()).hasSize(2).allSatisfy(post -> {
+            assertThat(post.headers().firstValue("Idempotency-Key")).contains("checkout-refund:v1:" + checkout);
+            assertThat(post.content().stringContent()).isEqualTo(refundPosts().getFirst().content().stringContent());
+        });
+
+        NOW.set(NOW.get().plusSeconds(23 * 3600));
+        makeRefundDue(checkout);
+        refundWorker(orderRefunds).runNext();
+        assertThat(refundPosts()).hasSize(2);
+        assertRefundStatus(checkout, "REFUND_PENDING");
+        assertThat(refundHistory(checkout)).endsWith("RECONCILIATION_REQUIRED");
+
+        makeRefundDue(checkout);
+        transport.reply = request -> refundResponse(request, checkout, "failed");
+        refundWorker(orderRefunds).runNext();
+        assertRefundStatus(checkout, "REFUND_FAILED");
+        assertThat(refundPosts()).hasSize(2);
+        assertThat(refundHistory(checkout)).endsWith("REFUND_LINKED", "FAILED", "PROJECTED");
+    }
+
+    @Test
+    void aForeignOrPartialRefundOnTheChargeNeverStartsASecondRefund() throws Exception {
+        UUID checkout = captureForRefund(true);
+        transport.reply = request -> request.url().getPath().equals("/v1/refunds")
+                ? response(refundList(refund(checkout, "pending").replace("\"amount\":1340", "\"amount\":200")))
+                : refundResponse(request, checkout, null);
+        refunds.runNext();
+        assertThat(refundPosts()).isEmpty();
+        assertRefundStatus(checkout, "REFUND_PENDING");
+        assertThat(refundHistory(checkout)).containsExactly("REQUESTED", "MISMATCH");
+    }
+
+    @Test
+    void manualCancellationDoesNotEnqueueARefundInThisCut() throws Exception {
+        UUID checkout = captureForRefund(false);
+        var order = jdbc.sql("SELECT id, version FROM orders WHERE checkout_id = :id")
+                .param("id", checkout).query().singleRow();
+        orderService.act(users.findById(clientId).orElseThrow(), (Long) order.get("id"),
+                new OrderCommand(UUID.randomUUID(), (Long) order.get("version"), OrderAction.CANCEL,
+                        null, "Cancelación voluntaria de prueba.", null));
+        assertRefundStatus(checkout, "REFUND_PENDING");
+
+        transport.requests.clear();
+        transport.reply = Transport::unexpected;
+        refunds.runNext();
+        assertThat(transport.requests).isEmpty();
+        assertThat(refundHistory(checkout)).isEmpty();
+    }
+
+    private UUID captureForRefund(boolean late) throws Exception {
+        UUID checkout = start();
+        open(checkout);
+        if (late) NOW.set(START.plusSeconds(600));
+        transport.reply = request -> response(session(checkout, "complete", "paid", intent(checkout)));
+        makeDue(checkout);
+        worker.runNext();
+        return checkout;
+    }
+
+    private StripeRefundWorker refundWorker(CheckoutRefundPort port) {
+        return new StripeRefundWorker(new StripeRefundStore(jdbc), stripe, port, CLOCK);
+    }
+
+    private void assertRefundStatus(UUID checkout, String expected) throws Exception {
+        read(bearer, checkout).andExpect(status().isOk()).andExpect(jsonPath("$.refundStatus").value(expected));
+    }
+
+    private void makeRefundDue(UUID checkout) {
+        jdbc.sql("UPDATE stripe_refund_operation SET next_attempt_at = clock_timestamp() WHERE checkout_id = :id")
+                .param("id", checkout).update();
+    }
+
+    private List<String> refundHistory(UUID checkout) {
+        return jdbc.sql("SELECT detail FROM stripe_refund_history WHERE checkout_id = :id ORDER BY id")
+                .param("id", checkout).query(String.class).list();
+    }
+
+    private String orderPayment(UUID checkout) {
+        return jdbc.sql("SELECT payment_status FROM orders WHERE checkout_id = :id")
+                .param("id", checkout).query(String.class).single();
+    }
+
+    private List<StripeRequest> refundPosts() {
+        return transport.requests.stream().filter(PostgresStripeCheckoutTests::isRefundPost).toList();
+    }
+
+    private static boolean isRefundPost(StripeRequest request) {
+        return "POST".equals(request.method().name()) && "/v1/refunds".equals(request.url().getPath());
+    }
+
+    private static StripeResponse refundResponse(StripeRequest request, UUID checkout, String status) {
+        String path = request.url().getPath();
+        if (path.equals("/v1/charges/ch_" + checkout)) {
+            return response("""
+                    {"object":"charge","id":"ch_%s","livemode":false,"paid":true,"captured":true,"status":"succeeded",
+                     "payment_intent":"pi_%s","amount":1340,"amount_captured":1340,"amount_refunded":0,"currency":"eur"}
+                    """.formatted(checkout, checkout));
+        }
+        if (path.equals("/v1/refunds") && !isRefundPost(request)) {
+            return response(refundList(status == null ? "" : refund(checkout, status)));
+        }
+        if (path.equals(refundPath(checkout)) && status != null) {
+            return response(refund(checkout, status));
+        }
+        return Transport.unexpected(request);
+    }
+
+    private static String refundList(String entries) {
+        return """
+                {"object":"list","data":[%s],"has_more":false,"url":"/v1/refunds"}
+                """.formatted(entries);
+    }
+
+    private static String refundPath(UUID checkout) {
+        return "/v1/refunds/re_" + checkout;
+    }
+
+    private static String refund(UUID checkout, String status) {
+        return """
+                {"object":"refund","id":"re_%1$s","charge":"ch_%1$s","payment_intent":"pi_%1$s","amount":1340,
+                 "currency":"eur","status":"%2$s","metadata":{"luxury_refund_operation":"checkout-refund:v1:%1$s"}}
+                """.formatted(checkout, status);
     }
 
     private void open(UUID checkout) {

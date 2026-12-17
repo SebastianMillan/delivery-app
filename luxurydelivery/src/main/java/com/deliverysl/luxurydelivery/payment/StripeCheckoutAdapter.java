@@ -74,6 +74,10 @@ public final class StripeCheckoutAdapter {
         return accountId;
     }
 
+    StripeRefundAdapter refunds() {
+        return new StripeRefundAdapter(client, accountId, clock);
+    }
+
     public record CheckoutNotice(String eventId, String type, String stripeAccountId, String sessionId,
                                  UUID checkoutId) {}
 
@@ -92,7 +96,7 @@ public final class StripeCheckoutAdapter {
     public static final class ProviderFailure extends RuntimeException {
         private final Failure reason;
 
-        private ProviderFailure(Failure reason) {
+        ProviderFailure(Failure reason) {
             super("Resultado del adaptador Stripe: " + reason);
             this.reason = reason;
         }
@@ -255,7 +259,11 @@ public final class StripeCheckoutAdapter {
     }
 
     private void requireCurrentAccount(Snapshot snapshot) {
-        if (!accountId.equals(snapshot.stripeAccountId())) throw new ProviderFailure(MISMATCH);
+        requireCurrentAccount(client, accountId, snapshot.stripeAccountId());
+    }
+
+    static void requireCurrentAccount(StripeClient client, String accountId, String expectedAccount) {
+        if (!accountId.equals(expectedAccount)) throw new ProviderFailure(MISMATCH);
         try {
             var account = client.v1().accounts().retrieveCurrent();
             if (account == null || !accountId.equals(account.getId())) throw new ProviderFailure(MISMATCH);
@@ -288,7 +296,7 @@ public final class StripeCheckoutAdapter {
         return "https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null && url.getRawUserInfo() == null;
     }
 
-    private static boolean hasPrefix(String value, String prefix) {
+    static boolean hasPrefix(String value, String prefix) {
         return value != null && value.startsWith(prefix) && value.length() > prefix.length();
     }
 

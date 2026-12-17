@@ -2,6 +2,7 @@ package com.deliverysl.luxurydelivery.payment;
 
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentLink;
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort;
+import com.deliverysl.luxurydelivery.order.service.CheckoutRefundPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,12 @@ class StripeDurableConfiguration {
     StripeCheckoutWorker stripeCheckoutWorker(StripePaymentStore store, StripeCheckoutAdapter stripe,
                                               CheckoutPaymentPort orders, InstantSource time) {
         return new StripeCheckoutWorker(store, stripe, orders, time);
+    }
+
+    @Bean
+    StripeRefundWorker stripeRefundWorker(JdbcClient jdbc, StripeCheckoutAdapter stripe,
+                                         CheckoutRefundPort orders, InstantSource time) {
+        return new StripeRefundWorker(new StripeRefundStore(jdbc), stripe, orders, time);
     }
 
     @Bean

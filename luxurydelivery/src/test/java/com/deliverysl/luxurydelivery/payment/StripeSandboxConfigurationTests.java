@@ -38,6 +38,7 @@ class StripeSandboxConfigurationTests {
                 .withPropertyValues("spring.profiles.active=" + profiles, "delivery.payments.stripe.mode=" + mode)
                 .run(context -> {
                     assertThat(context).doesNotHaveBean(StripeCheckoutWorker.class);
+                    assertThat(context).doesNotHaveBean(StripeRefundWorker.class);
                     assertThat(context).doesNotHaveBean(StripeWebhookController.class);
                     assertThat(context).doesNotHaveBean("stripeWebhookSecurity");
                 });
