@@ -3,8 +3,10 @@ package com.deliverysl.luxurydelivery.security;
 import com.deliverysl.luxurydelivery.catalog.controller.CustomerCatalogController;
 import com.deliverysl.luxurydelivery.health.controller.HealthController;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtAuthenticationFilter;
+import com.deliverysl.luxurydelivery.security.oauth2.MobileResourceServer;
 import com.deliverysl.luxurydelivery.user.controller.BrowserSessionController;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,6 +18,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -69,7 +72,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<MobileResourceServer> mobile) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.ignoringRequestMatchers("/**"))
@@ -91,9 +94,15 @@ public class SecurityConfig {
                         .requestMatchers("/auth/**", "/swagger-ui/**", "/api-docs/**", "/h2-console/**", "/error", "/refreshtoken").permitAll()
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable));
 
+        MobileResourceServer resourceServer = mobile.getIfAvailable();
+        if (resourceServer == null) {
+            http.addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+        } else {
+            resourceServer.configure(http, jwtAuthenticationEntryPoint);
+            http.addFilterAfter(jwtAuthenticationFilter, BearerTokenAuthenticationFilter.class);
+        }
         return http.build();
     }
 

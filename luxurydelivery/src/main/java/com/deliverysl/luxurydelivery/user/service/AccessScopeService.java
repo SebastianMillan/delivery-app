@@ -211,7 +211,8 @@ public class AccessScopeService {
         return global;
     }
 
-    private User requireActiveAccount(Long id) {
+    @Transactional(readOnly = true)
+    public User requireActiveAccount(Long id) {
         return activeAccount(id).orElseThrow(() -> new AccessDeniedException("La cuenta no está activa."));
     }
 

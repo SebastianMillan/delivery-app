@@ -44,7 +44,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
         try {
             String token = getJwtTokenFromRequest(request);
-            if (StringUtils.hasText(token)) {
+            if (StringUtils.hasText(token) && SecurityContextHolder.getContext().getAuthentication() == null) {
                 var identity = jwtProvider.readAccessToken(token);
                 if (identity.sessionId() != null
                         && !sessions.existsByIdAndUserIdAndExpiryDateAfter(identity.sessionId(), identity.userId(), Instant.now())) {
