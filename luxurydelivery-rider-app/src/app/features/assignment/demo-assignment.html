@@ -1,0 +1,149 @@
+<section class="panel">
+  <p class="eyebrow">Modo demo · {{ shift.riderName }}</p>
+  <h1 #heading tabindex="-1">Ofertas y encargo</h1>
+  <p role="status">{{ message() }}</p>
+
+  @if (loading()) {
+    <p class="muted">Consultando el turno…</p>
+  } @else if (assignment(); as current) {
+    <h2>Pedido {{ current.orderId }}</h2>
+    @switch (current.orderState) {
+      @case ('IN_KITCHEN') {
+        <p>En preparación. Podrás confirmar la recogida cuando esté listo.</p>
+      }
+      @case ('READY') {
+        <p>Listo para recoger</p>
+      }
+      @case ('ON_DELIVERY') {
+        <p>En reparto</p>
+      }
+      @case ('DELIVERED') {
+        <p>Entrega confirmada</p>
+      }
+    }
+
+    @if (current.pickupAddress; as address) {
+      <p class="muted">
+        Recogida: {{ address.line }}, {{ address.postalCode }} {{ address.locality }}
+      </p>
+    }
+    @if (current.deliveryAddress; as address) {
+      <p class="muted">
+        Destino: {{ address.line }}, {{ address.postalCode }} {{ address.locality }}
+      </p>
+    }
+    @if (current.availableActions.includes('PICK_UP')) {
+      <button
+        type="button"
+        class="primary"
+        [disabled]="sending() || pending()"
+        (click)="pickUp(current)"
+      >
+        Confirmar recogida
+      </button>
+    }
+    @if (current.availableActions.includes('DELIVER')) {
+      <form method="post" [formRoot]="pinForm">
+        <div class="field">
+          <label for="delivery-pin">PIN del cliente</label>
+          <p id="pin-hint" class="muted">Pide al cliente el código de seis cifras.</p>
+          <input
+            id="delivery-pin"
+            type="text"
+            inputmode="numeric"
+            enterkeyhint="done"
+            autocomplete="one-time-code"
+            spellcheck="false"
+            [formField]="pinForm.pin"
+            [attr.aria-invalid]="!!pinError()"
+            [attr.aria-describedby]="pinError() ? 'pin-hint pin-error' : 'pin-hint'"
+            (input)="pinRejected.set(false)"
+          />
+          <p id="pin-error" role="status" class="field-error">{{ pinError() }}</p>
+        </div>
+        <button type="submit" class="primary" [disabled]="sending() || pending()">
+          Confirmar entrega
+        </button>
+      </form>
+    }
+  } @else if (offer(); as current) {
+    <h2>Oferta del pedido {{ current.orderId }}</h2>
+    <p class="muted">
+      @if (remainingSeconds()) {
+        Tiempo restante: {{ remainingSeconds() }} s
+      } @else {
+        La oferta ha caducado.
+      }
+    </p>
+    <button
+      type="button"
+      class="primary"
+      [disabled]="!remainingSeconds() || sending() || pending()"
+      (click)="respond(current, 'ACCEPT')"
+    >
+      Aceptar oferta
+    </button>
+    <button
+      type="button"
+      class="secondary"
+      [disabled]="!remainingSeconds() || sending() || pending()"
+      (click)="respond(current, 'DECLINE')"
+    >
+      Rechazar oferta
+    </button>
+  } @else {
+    <p>
+      {{
+        shift.available
+          ? 'No tienes ofertas vigentes.'
+          : 'Activa la disponibilidad en tu turno para recibir ofertas.'
+      }}
+    </p>
+  }
+
+  @if (sending()) {
+    <p class="muted">Esperando respuesta…</p>
+  }
+  @if (pending()) {
+    <button type="button" class="secondary" [disabled]="sending()" (click)="retry()">
+      Consultar estado y reintentar
+    </button>
+  }
+
+  @if (offer() || assignment()?.status === 'ACTIVE') {
+    <details>
+      <summary>Controles de la simulación</summary>
+      @if (assignment()?.orderState === 'IN_KITCHEN') {
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="sending() || pending()"
+          (click)="makeReady()"
+        >
+          Simular que el pedido está listo
+        </button>
+      }
+      @if (offer() && !assignment()) {
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="!remainingSeconds() || sending() || pending()"
+          (click)="compete()"
+        >
+          Simular que otro rider acepta
+        </button>
+      }
+      <label class="availability">
+        <input
+          #lose
+          type="checkbox"
+          [checked]="loseNextReply()"
+          [disabled]="sending() || pending()"
+          (change)="loseNextReply.set(lose.checked)"
+        />
+        Perder la próxima respuesta
+      </label>
+    </details>
+  }
+  <a routerLink="/turno">Volver a mi turno</a>
+</section>

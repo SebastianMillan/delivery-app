@@ -6,10 +6,11 @@ import {
   inject,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DemoRiderSession } from '../../../core/auth/demo-rider-session';
 
 @Component({
+  imports: [RouterLink],
   selector: 'rider-demo-shift',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './demo-shift.html',

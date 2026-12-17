@@ -1,12 +1,13 @@
 import { Injectable, signal } from '@angular/core';
 
 const invitations = new Map([
-  ['DEMO-ALBA', { name: 'Alba Demo', enabled: true }],
-  ['DEMO-MATEO', { name: 'Mateo Demo', enabled: true }],
+  ['DEMO-ALBA', { name: 'Alba Demo', riderId: '105', enabled: true }],
+  ['DEMO-MATEO', { name: 'Mateo Demo', riderId: '106', enabled: true }],
   ['DEMO-BAJA', { name: 'Rider inactivo', enabled: false }],
 ]);
 
 interface DemoShiftState {
+  readonly riderId: string;
   readonly riderName: string;
   readonly available: boolean;
 }
@@ -19,11 +20,15 @@ export class DemoRiderSession {
 
   activate(code: string): boolean {
     const invitation = invitations.get(code.trim());
-    if (this.currentShift() || !invitation?.enabled) {
+    if (this.currentShift() || !invitation?.enabled || !invitation.riderId) {
       return false;
     }
 
-    this.currentShift.set({ riderName: invitation.name, available: false });
+    this.currentShift.set({
+      riderId: invitation.riderId,
+      riderName: invitation.name,
+      available: false,
+    });
     return true;
   }
 

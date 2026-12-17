@@ -17,5 +17,12 @@ export const routes: Routes = [
     component: DemoShift,
     canActivate: [activeDemoShift],
   },
+  {
+    path: 'turno/encargo',
+    title: 'Encargo demo · Luxury Delivery Reparto',
+    canActivate: [activeDemoShift],
+    loadComponent: () =>
+      import('./features/assignment/demo-assignment').then((module) => module.DemoAssignment),
+  },
   { path: '**', redirectTo: 'invitacion' },
 ];
