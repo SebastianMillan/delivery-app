@@ -17,6 +17,7 @@ import com.deliverysl.luxurydelivery.order.service.OrderService;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.UserRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -495,12 +496,12 @@ class PostgresCheckoutTests {
         int pending = jdbc.sql("SELECT count(*) FROM order_event_outbox WHERE published_at IS NULL")
                 .query(Integer.class).single();
 
-        try (var broker = new LocalKafka(temp)) {
+        try (var broker = new LocalKafka(temp); var metrics = new SimpleMeterRegistry()) {
             broker.start();
             broker.createTopic();
             var producer = broker.producerFactory();
             try {
-                var relay = new OrderEventRelay(outbox, new KafkaTemplate<>(producer), transactionManager);
+                var relay = new OrderEventRelay(outbox, new KafkaTemplate<>(producer), transactionManager, metrics);
                 for (int published = 0; published < pending; published++) {
                     assertThat(relay.publishNext()).isTrue();
                 }
