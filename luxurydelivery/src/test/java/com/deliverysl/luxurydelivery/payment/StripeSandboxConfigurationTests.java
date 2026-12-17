@@ -24,6 +24,25 @@ class StripeSandboxConfigurationTests {
                 .run(context -> assertThat(context).doesNotHaveBean(StripeCheckoutAdapter.class));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "postgres, test",
+            "stripe-sandbox, test",
+            "'postgres,stripe-sandbox', live",
+            "'postgres,stripe-sandbox,production', test",
+            "'postgres,stripe-sandbox,prod', test"
+    })
+    void durableWorkerAndWebhookAreOnlyAvailableInTheExplicitPostgresSandbox(String profiles, String mode) {
+        new ApplicationContextRunner()
+                .withUserConfiguration(StripeDurableConfiguration.class, StripeWebhookController.class)
+                .withPropertyValues("spring.profiles.active=" + profiles, "delivery.payments.stripe.mode=" + mode)
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(StripeCheckoutWorker.class);
+                    assertThat(context).doesNotHaveBean(StripeWebhookController.class);
+                    assertThat(context).doesNotHaveBean("stripeWebhookSecurity");
+                });
+    }
+
     @Test
     void onlyConstructsAnAdapterWhenOptedInAndUsingATestKey() {
         var sandbox = contextRunner.withPropertyValues(

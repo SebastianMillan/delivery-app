@@ -55,17 +55,30 @@ class CheckoutPaymentService implements CheckoutPaymentPort {
         }
         var totals = quote(attempt).getSnapshot().totals();
         attempt.preparePayment(now);
+        entityManager.flush(); // PAY can reference this reservation through JDBC in the same transaction.
         return new PaymentTarget(checkoutId, attempt.getPaymentReference(), totals.totalMinor(), totals.currency(),
                 attempt.getPayBy());
+    }
+
+    @Override
+    public void expire(UUID checkoutId, UUID paymentReference) {
+        Client client = lockOwner(checkoutId);
+        CheckoutAttempt attempt = requireAttempt(checkoutId, client.getId());
+        requirePaymentReference(attempt, paymentReference);
+        if (attempt.getStatus() == CheckoutAttempt.Status.EXPIRED) {
+            return;
+        }
+        if (attempt.getStatus() != CheckoutAttempt.Status.PENDING_PAYMENT) {
+            throw conflict("checkout.payment-closed", "El intento ya tiene un resultado incompatible con la caducidad.");
+        }
+        attempt.expireFromProvider();
     }
 
     @Override
     public Confirmation confirm(VerifiedCapture result) {
         Client client = lockOwner(result.checkoutId());
         CheckoutAttempt attempt = requireAttempt(result.checkoutId(), client.getId());
-        if (!result.paymentReference().equals(attempt.getPaymentReference())) {
-            throw conflict("checkout.payment-mismatch", "El resultado no corresponde a la referencia de este intento.");
-        }
+        requirePaymentReference(attempt, result.paymentReference());
 
         Instant capturedAt = result.capturedAt().truncatedTo(ChronoUnit.MICROS);
         var evidence = new CheckoutAttempt.Capture(result.chargeReference(), capturedAt, result.amountMinor(),
@@ -152,6 +165,12 @@ class CheckoutPaymentService implements CheckoutPaymentPort {
 
     private CheckoutAttempt requireAttempt(UUID id, Long clientId) {
         return attempts.findByIdAndClientId(id, clientId).orElseThrow(this::notFound);
+    }
+
+    private static void requirePaymentReference(CheckoutAttempt attempt, UUID paymentReference) {
+        if (paymentReference == null || !paymentReference.equals(attempt.getPaymentReference())) {
+            throw conflict("checkout.payment-mismatch", "El resultado no corresponde a la referencia de este intento.");
+        }
     }
 
     private CheckoutQuote quote(CheckoutAttempt attempt) {

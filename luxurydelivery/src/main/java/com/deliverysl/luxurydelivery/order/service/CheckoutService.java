@@ -14,6 +14,7 @@ import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ public class CheckoutService {
     private final AccessScopeService access;
     private final EntityManager entityManager;
     private final InstantSource checkoutTime;
+    private final ObjectProvider<CheckoutPaymentLink> paymentLinks;
 
     public record StartResult(Checkout checkout, boolean created) {}
 
@@ -75,7 +77,7 @@ public class CheckoutService {
                 throw conflict("checkout.key-reused", "La clave de idempotencia ya se usó con otros datos.");
             }
             attempt.expireWithoutProvider(now);
-            return new StartResult(response(attempt), false);
+            return startResult(attempt, false);
         }
 
         var quote = quotes.findByIdAndClientId(request.quoteId(), clientId).orElseThrow(() ->
@@ -109,7 +111,7 @@ public class CheckoutService {
         }
         var attempt = new CheckoutAttempt(quote, key, fingerprint, payBy);
         entityManager.persist(attempt);
-        return new StartResult(response(attempt), true);
+        return startResult(attempt, true);
     }
 
     public Checkout find(User actor, UUID checkoutId) {
@@ -145,9 +147,19 @@ public class CheckoutService {
         return checkoutTime.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
-    private static Checkout response(CheckoutAttempt attempt) {
+    private StartResult startResult(CheckoutAttempt attempt, boolean created) {
+        if (attempt.getStatus() == PENDING_PAYMENT && now().isBefore(attempt.getPayBy())) {
+            paymentLinks.ifAvailable(link -> link.enqueue(attempt.getId()));
+        }
+        return new StartResult(response(attempt), created);
+    }
+
+    private Checkout response(CheckoutAttempt attempt) {
+        String paymentUrl = attempt.getStatus() == PENDING_PAYMENT
+                ? paymentLinks.stream().findFirst().flatMap(link -> link.findUrl(attempt.getId())).orElse(null)
+                : null;
         return new Checkout(attempt.getId(), attempt.getStatus(), attempt.getStatus().getPaymentStatus(),
-                attempt.getRefundStatus(), attempt.getPayBy(), Objects.toString(attempt.getOrderId(), null));
+                attempt.getRefundStatus(), attempt.getPayBy(), Objects.toString(attempt.getOrderId(), null), paymentUrl);
     }
 
     private static String fingerprint(CheckoutRequest request) {

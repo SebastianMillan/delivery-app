@@ -2,6 +2,7 @@ package com.deliverysl.luxurydelivery.order.dto;
 
 import com.deliverysl.luxurydelivery.order.model.CheckoutAttempt.RefundStatus;
 import com.deliverysl.luxurydelivery.order.model.CheckoutAttempt.Status;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotNull;
 
 import java.time.Instant;
@@ -23,5 +24,6 @@ public final class CheckoutDTO {
                         Window window) {}
 
     public record Checkout(UUID checkoutId, Status status, String paymentStatus, RefundStatus refundStatus,
-                           Instant payBy, String orderId) {}
+                           Instant payBy, String orderId,
+                           @JsonInclude(JsonInclude.Include.NON_NULL) String paymentUrl) {}
 }

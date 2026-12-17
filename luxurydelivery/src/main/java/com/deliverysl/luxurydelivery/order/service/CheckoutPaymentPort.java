@@ -10,6 +10,9 @@ public interface CheckoutPaymentPort {
 
     Confirmation confirm(VerifiedCapture capture);
 
+    /** Releases the attempt after the provider confirms its session expired without a charge. */
+    void expire(UUID checkoutId, UUID paymentReference);
+
     record PaymentTarget(UUID checkoutId, UUID paymentReference, long amountMinor, String currency, Instant payBy) {}
 
     record VerifiedCapture(UUID checkoutId, UUID paymentReference, String chargeReference, long amountMinor,

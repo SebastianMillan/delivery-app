@@ -72,7 +72,7 @@ El servidor vuelve a comprobar propiedad, sede, estado y permisos al leer o modi
 
 ### Corte ORD-01
 
-Las rutas de cotización e intentos usan el Bearer legado, el carrito persistido (`/cart`) y cobertura precisa de PostgreSQL/PostGIS. Si falta `VerifiedAddressResolver` de GEO, cotizar o iniciar un intento nuevo devuelve `503`. Una cotización dura cinco minutos. El intento local empieza en `PENDING_PAYMENT` sin `paymentUrl` ni `orderId`, y pasa a `EXPIRED` tras `payBy` (diez minutos como máximo, acotados por el inicio de la ventana). Una vez conectado un proveedor, su estado debe confirmarse antes de liberar la revisión. El corte local no calcula un desglose fiscal separado ni ejecuta cobros, reembolsos o altas de pedido.
+Las rutas de cotización e intentos usan Bearer, el carrito persistido (`/cart`) y cobertura precisa de PostgreSQL/PostGIS. Si falta `VerifiedAddressResolver` de GEO, cotizar o iniciar un intento nuevo devuelve `503`. Una cotización dura cinco minutos. El intento empieza en `PENDING_PAYMENT` sin `paymentUrl` ni `orderId`. Sin proveedor expira tras `payBy` (diez minutos como máximo, acotados por el inicio de la ventana). En el [sandbox Stripe](../luxurydelivery/pay-02.md), el POST encola la apertura y el cliente recupera la `paymentUrl` por GET autenticado cuando esté disponible. Después de `payBy` se oculta el enlace y se mantiene la revisión reservada hasta conciliar el resultado. Una captura verificada puede materializar un pedido de prueba; el cargo tardío se registra en el intento con devolución pendiente.
 
 ### Puerto interno ORD-02 para PAY
 

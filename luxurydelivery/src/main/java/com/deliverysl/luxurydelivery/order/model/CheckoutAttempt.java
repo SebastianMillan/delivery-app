@@ -74,6 +74,10 @@ public class CheckoutAttempt {
         }
     }
 
+    public void expireFromProvider() {
+        status = Status.EXPIRED;
+    }
+
     public void applyCapture(Capture evidence, Long createdOrderId) {
         this.capture = evidence;
         this.orderId = createdOrderId;

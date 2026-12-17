@@ -70,6 +70,10 @@ public final class StripeCheckoutAdapter {
 
     public record HostedSession(String sessionId, URI paymentUrl) {}
 
+    String accountId() {
+        return accountId;
+    }
+
     public record CheckoutNotice(String eventId, String type, String stripeAccountId, String sessionId,
                                  UUID checkoutId) {}
 
