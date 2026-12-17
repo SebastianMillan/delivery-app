@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Luxury Delivery API objetivo
   version: 1.0.0
-  description: Contrato BASE-03 para dobles y futura integración; estas rutas no las sirve la API actual.
+  description: Contrato objetivo de BASE-03. AUTH-01 sirve /api/v1/me con el Bearer legado; las demás rutas son dobles hasta que sus dominios se integren.
 security:
   - webSession: []
   - mobileBearer: []

@@ -248,6 +248,7 @@ Sigue la guía del [cliente](luxurydelivery-customer-app/README.md#preparar-andr
 | --- | --- |
 | Catálogo público | `GET /catalog/nearby?postalCode=41001` |
 | Autenticación | `POST /auth/login`, `POST /auth/client-registration`, `POST /auth/refresh-token` |
+| Identidad y permisos | `GET /api/v1/me` con Bearer. Devuelve los [roles y ámbitos efectivos](luxurydelivery/auth-01.md). |
 | Sesión web | `POST /auth/session/login`, `/auth/session/customer/login`, `/auth/session/refresh`, `/auth/session/logout` |
 | Gestión de catálogo | `/admin/catalog/{section}/{id}` y recursos `/product`, `/food`, `/drink`, `/category`, `/allergen`, `/type` y `/restaurant`. |
 | Carrito | `GET /cart`, `POST /cart/items`, `PUT /cart/items/{id}`, `DELETE /cart?revision=…` |
@@ -320,4 +321,5 @@ Las [pruebas locales de QA](qa/README.md) recorren el panel y la compra simulada
 - [Guía de la app cliente](luxurydelivery-customer-app/README.md): arranque, proxy de desarrollo y Capacitor.
 - [Configuración común](luxurydelivery/src/main/resources/application.properties) y [perfil `demo`](luxurydelivery/src/main/resources/application-demo.properties): puertos, datos y comportamiento de la API.
 - [Datos base](luxurydelivery/src/main/resources/import.sql) y [datos ficticios](luxurydelivery/src/main/resources/demo-data.sql): amplía el catálogo de demostración en el segundo archivo.
+- [Eventos de pedido](luxurydelivery/README.events.md): contrato Kafka, outbox/inbox y prueba con un broker local.
 - [`AGENTS.md`](AGENTS.md): dónde implementar cambios, qué contratos revisar y qué verificaciones ejecutar. Para trabajar con OpenCode, abre la sesión desde la raíz con `opencode`.

@@ -1,6 +1,6 @@
 # Contratos de Luxury Delivery · BASE-03
 
-`/api/v1` es el contrato objetivo para desarrollo en paralelo. Las fixtures son sintéticas y se pueden cargar en dobles; las rutas aún no están disponibles en Spring. El OpenAPI actual se conserva aparte para comprobar la compatibilidad de quienes siguen consumiendo la API existente.
+`/api/v1` es el contrato objetivo para desarrollo en paralelo. Las fixtures son sintéticas y se pueden cargar en dobles. [AUTH-01](../luxurydelivery/auth-01.md) ya sirve `/api/v1/me` con Bearer legado; las demás rutas de este contrato se incorporan por dominio. El OpenAPI actual se conserva aparte para comprobar la compatibilidad de quienes siguen consumiendo la API existente.
 
 | Archivo | Alcance |
 | --- | --- |
