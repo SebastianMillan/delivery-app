@@ -1,0 +1,106 @@
+{
+  "realm": "delivery-sandbox",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "resetPasswordAllowed": false,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "identityProviders": [],
+  "identityProviderMappers": [],
+  "clientScopes": [
+    {
+      "name": "sandbox-subject",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "subject",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": { "access.token.claim": "true" }
+        }
+      ]
+    },
+    {
+      "name": "delivery-api-sandbox",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "name": "delivery-api-sandbox",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "delivery-api-sandbox",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "delivery-web",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${AUTH_SANDBOX_WEB_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://localhost:8280/api/login/oauth2/code/keycloak"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["sandbox-subject"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "delivery-customer",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://localhost:8280/mobile/customer/oidc"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["sandbox-subject", "delivery-api-sandbox"],
+      "optionalClientScopes": []
+    },
+    {
+      "clientId": "delivery-rider",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": false,
+      "redirectUris": ["http://localhost:8280/mobile/rider/oidc"],
+      "webOrigins": [],
+      "attributes": { "pkce.code.challenge.method": "S256" },
+      "defaultClientScopes": ["sandbox-subject", "delivery-api-sandbox"],
+      "optionalClientScopes": []
+    }
+  ],
+  "users": [
+    {
+      "username": "sandbox.user",
+      "enabled": true,
+      "firstName": "Persona",
+      "lastName": "Sintética",
+      "email": "sandbox.user@example.invalid",
+      "credentials": [
+        { "type": "password", "value": "${AUTH_SANDBOX_USER_PASSWORD}", "temporary": false }
+      ]
+    }
+  ]
+}

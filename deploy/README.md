@@ -75,6 +75,8 @@ Si falla el arranque, una sonda o un flujo crítico, cierra el acceso de prueba,
 
 ### Registro de callbacks y enlaces: pendiente
 
+El [sandbox local de AUTH-02](auth-sandbox/README.md) permite probar Keycloak antes de tener DNS, cuentas de proveedor o builds firmadas.
+
 Confirma estos nombres de ruta con `AUTH-02`, `PAY-02`, `CLI-01` y `RID-01` **antes** de darlos de alta. Las rutas son reservas; sin sus implementaciones y las asociaciones firmadas, no se puede certificar un retorno.
 
 | Proveedor o flujo | URL de staging prevista | Pendiente |
