@@ -685,6 +685,28 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/notifications:
+    get:
+      operationId: listMyOrderNotices
+      summary: Consultar avisos de pedidos propios y activos
+      description: Bandeja del cliente de la sesión, ordenada por fecha del evento descendente y, en empate, por eventId descendente.
+      security: [{legacyBearer: []}]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Página de avisos del cliente; puede estar vacía.
+          headers:
+            Cache-Control:
+              required: true
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrderNoticePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
 components:
   securitySchemes:
     webSession:
@@ -1244,6 +1266,23 @@ components:
     OrderState:
       type: string
       enum: [PENDING, IN_KITCHEN, READY, ON_DELIVERY, DELIVERED, CANCELLED, NOT_DELIVERED]
+    OrderNotice:
+      type: object
+      additionalProperties: false
+      required: [eventId, orderId, state, occurredAt]
+      properties:
+        eventId: {$ref: '#/components/schemas/Uuid'}
+        orderId: {$ref: '#/components/schemas/ExistingId'}
+        state: {$ref: '#/components/schemas/OrderState'}
+        occurredAt: {type: string, format: date-time}
+    OrderNoticePage:
+      type: object
+      required: [items, page, size, hasNext]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/OrderNotice'}}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1, maximum: 100}
+        hasNext: {type: boolean}
     OrderBase:
       type: object
       required: [orderId, restaurantId, state, version, createdAt, availableActions]

@@ -135,6 +135,21 @@ test('compra, cocina y reparto son un recorrido reproducible con el mismo pedido
   }
 });
 
+test('la bandeja del cliente solo proyecta los estados públicos y mantiene su identidad entre páginas', () => {
+  const first = getExchange('order-notices-first-page');
+  const last = getExchange('order-notices-last-page');
+  assert.deepEqual(operations.get('listMyOrderNotices').operation.security, [{ legacyBearer: [] }]);
+  assert.equal(first.actor, 'client');
+  assert.equal(last.actor, first.actor);
+  assert.equal(first.response.body.hasNext, true);
+  assert.equal(last.response.body.hasNext, false);
+  const expected = events.map(({ value }) => value)
+    .filter(({ eventType }) => ['order.created', 'order.state-changed'].includes(eventType))
+    .map(({ eventId, aggregateId, occurredAt, payload }) => ({ eventId, orderId: aggregateId, occurredAt, state: payload.state }))
+    .reverse();
+  assert.deepEqual([...first.response.body.items, ...last.response.body.items], expected);
+});
+
 test('el catálogo conserva la exploración por CP y admite consultas por dirección propia', () => {
   for (const operationId of ['listPublicRestaurants', 'getPublicMenu']) {
     const route = operations.get(operationId);

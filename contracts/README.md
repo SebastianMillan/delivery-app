@@ -29,6 +29,7 @@
 | DSP | Disponibilidad, ofertas propias y respuesta a la oferta | `PUT /api/v1/rider/availability`, `GET /api/v1/rider/offers`, `POST /api/v1/rider/offers/{offerId}/actions` |
 | DSP | Consultar encargo activo, leerlo por ID y operar recogida/entrega | `GET /api/v1/rider/assignment`, `GET /api/v1/assignments/{assignmentId}`, `POST /api/v1/assignments/{assignmentId}/actions` |
 | DSP | Ver PIN de recepción (solo el cliente propietario mientras va en ruta) | `GET /api/v1/orders/{orderId}/delivery-pin` |
+| MSG | [Consultar avisos de pedidos propios y activos](../luxurydelivery/msg-01.md) | `GET /api/v1/notifications` |
 
 - Los IDs existentes (`userId`, `restaurantId`, `orderId`, `productId`) son cadenas decimales opacas. No se convierten en números en TypeScript. Las referencias nuevas (`addressId`, `quoteId`, `checkoutId`, `offerId`, `assignmentId`) y `cartRevision` son UUID. Los IDs de fixtures no identifican datos de un backend operativo.
 - Versiones y secuencias son enteros seguros en JavaScript; las fechas se intercambian en ISO 8601 con zona horaria. El dinero se expresa con moneda ISO 4217 y unidades menores enteras (`1090`, `EUR`).
@@ -97,6 +98,10 @@ La lista ordena primero los pedidos más recientes (desempate por `orderId`). Si
 ### Disponibilidad y ofertas DSP-01
 
 En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lista ofertas propias vigentes, sin datos de entrega. Aceptar una oferta asigna el pedido mediante ORD, avanza su versión y registra `dispatch.assignment-accepted` v1. El reintento devuelve el mismo `assignmentId`; una oferta vencida o perdedora devuelve `409`. Las rutas v1 de consulta de asignación, recogida, entrega y PIN siguen siendo el contrato objetivo.
+
+### Bandeja de avisos MSG-01
+
+Con el [perfil `postgres,notifications`](../luxurydelivery/msg-01.md), `GET /api/v1/notifications` usa el Bearer legado y exige el rol efectivo `CLIENT`. Las fixtures `order-notices-first-page` y `order-notices-last-page` muestran las dos páginas de los eventos del pedido `"201"`. `eventId` identifica el aviso del cliente aunque se vuelva a entregar el evento.
 
 ## Usar las fixtures en un doble
 

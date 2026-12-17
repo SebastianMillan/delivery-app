@@ -15,6 +15,8 @@ Fuera de local, crea el tópico y las ACL antes de arrancar la app. Cada desplie
 - Un hueco deja el offset sin confirmar y detiene el avance de esa partición hasta recuperar el predecesor. Los sobres inválidos o una clave/identidad conflictiva se confirman después de guardar solo sus coordenadas Kafka y un motivo en `order_event_quarantine`. Si falta una secuencia válida, localiza el evento publicado en el outbox por pedido y secuencia y ejecuta `OrderEventInbox.replay(eventId, groupId, operatorUserId, localEffect)` desde una operación autorizada. El replay conserva identidad y orden, añade una fila de auditoría y no reemite en Kafka. Para reconstruir, usa otra proyección y otro grupo; no borres el inbox para forzar efectos existentes.
 - `events.outbox.oldest.pending` mide en segundos la edad del evento sin confirmación registrada. Consulta el [runbook de outbox](../deploy/outbox-monitoring/README.md) para activar el scrape y las alertas locales. Las filas publicadas y el historial de inbox se conservan para causalidad y replay; un futuro archivado debe mantener ambas garantías.
 
+La [bandeja MSG-01](msg-01.md) usa un grupo propio para proyectar los avisos del cliente.
+
 ## Recuperar vencimientos de cocina
 
 Habilita el worker con `SPRING_PROFILES_ACTIVE=postgres,order-deadlines`. El perfil `events` puede habilitarse aparte para publicar en Kafka. Por defecto, el worker toma hasta 25 pedidos vencidos por ciclo y espera un segundo entre ciclos (`app.orders.deadlines.poll-delay-ms`). Cada lote se resuelve en una transacción PostgreSQL con `FOR UPDATE SKIP LOCKED`: si la aplicación se detiene antes del commit, el siguiente proceso vuelve a encontrar esos pedidos. Los plazos ya figuran en `orders.accept_by`.

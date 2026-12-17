@@ -1,5 +1,40 @@
 [
   {
+    "name": "order-notices-first-page",
+    "actor": "client",
+    "operationId": "listMyOrderNotices",
+    "parameters": {"query": {"size": 3}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "page": 0, "size": 3, "hasNext": true,
+        "items": [
+          {"eventId": "00000000-0000-4000-8000-000000000107", "orderId": "201", "state": "DELIVERED", "occurredAt": "2030-01-15T12:42:00Z"},
+          {"eventId": "00000000-0000-4000-8000-000000000105", "orderId": "201", "state": "ON_DELIVERY", "occurredAt": "2030-01-15T12:22:00Z"},
+          {"eventId": "00000000-0000-4000-8000-000000000104", "orderId": "201", "state": "READY", "occurredAt": "2030-01-15T12:20:00Z"}
+        ]
+      }
+    }
+  },
+  {
+    "name": "order-notices-last-page",
+    "actor": "client",
+    "operationId": "listMyOrderNotices",
+    "parameters": {"query": {"page": 1, "size": 3}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "page": 1, "size": 3, "hasNext": false,
+        "items": [
+          {"eventId": "00000000-0000-4000-8000-000000000102", "orderId": "201", "state": "IN_KITCHEN", "occurredAt": "2030-01-15T12:04:00Z"},
+          {"eventId": "00000000-0000-4000-8000-000000000101", "orderId": "201", "state": "PENDING", "occurredAt": "2030-01-15T12:03:00Z"}
+        ]
+      }
+    }
+  },
+  {
     "name": "public-catalog-search",
     "operationId": "listPublicRestaurants",
     "parameters": {"query": {"postalCode": "41001", "typeId": "101", "search": "BRUMA", "page": 0, "size": 20}},
