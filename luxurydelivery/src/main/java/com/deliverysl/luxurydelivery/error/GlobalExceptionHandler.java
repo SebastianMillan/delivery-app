@@ -1,6 +1,7 @@
 package com.deliverysl.luxurydelivery.error;
 
 import com.deliverysl.luxurydelivery.allergen.exception.AllergenNotFoundException;
+import com.deliverysl.luxurydelivery.catalog.controller.CatalogManagementController;
 import com.deliverysl.luxurydelivery.category.exception.CategoryNotFoundException;
 import com.deliverysl.luxurydelivery.order.exception.OrderNotFoundException;
 import com.deliverysl.luxurydelivery.order.exception.OrderWorkflowException;
@@ -16,6 +17,7 @@ import com.deliverysl.luxurydelivery.user.exception.PasswordNotMatchException;
 import com.deliverysl.luxurydelivery.user.exception.UserNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.CacheControl;
@@ -50,7 +52,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleInvalidSession(HttpServletRequest request) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
                 "La sesión no está disponible.");
-        if (request.getRequestURI().equals(request.getContextPath() + MeController.PATH)) {
+        if (request.getRequestURI().equals(request.getContextPath() + MeController.PATH) || isCatalogV1(request)) {
             problem.setType(URI.create("urn:luxury:problem:auth:session-required"));
             problem.setTitle("Sesión requerida");
             problem.setProperty("code", "auth.session-required");
@@ -70,8 +72,23 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({Exception.class, RuntimeException.class})
     public ResponseEntity<ProblemDetail> handleUnexpected(Exception ex, HttpServletRequest req) {
+        if (ex instanceof TypeMismatchException && isCatalogV1(req)) {
+            ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Revisa los parámetros de la petición.");
+            enrich(problem, req, "request.validation-error");
+            return ResponseEntity.of(problem).build();
+        }
         if (ex instanceof ErrorResponse error) {
-            return ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders()).body(error.getBody());
+            ProblemDetail problem = error.getBody();
+            if (isCatalogV1(req)) {
+                enrich(problem, req, switch (problem.getStatus()) {
+                    case 400 -> "request.validation-error";
+                    case 404 -> "catalog.not-found";
+                    case 409 -> "catalog.not-publishable";
+                    case 422 -> "catalog.invalid-allergens";
+                    default -> "catalog.request-failed";
+                });
+            }
+            return ResponseEntity.status(error.getStatusCode()).headers(error.getHeaders()).body(problem);
         }
         log.error("Error inesperado en {}: {}", req.getRequestURI(), ex.getMessage(), ex);
 
@@ -258,5 +275,12 @@ public class GlobalExceptionHandler {
         problem.setInstance(URI.create(req.getRequestURI()));
         problem.setProperty("timestamp", OffsetDateTime.now());
         problem.setProperty("code", code);
+        if (isCatalogV1(req)) {
+            problem.setProperty("traceId", UUID.randomUUID().toString().replace("-", ""));
+        }
+    }
+
+    private boolean isCatalogV1(HttpServletRequest request) {
+        return CatalogManagementController.matchesPath(request.getRequestURI().substring(request.getContextPath().length()));
     }
 }

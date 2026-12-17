@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Luxury Delivery API objetivo
   version: 1.0.0
-  description: Contrato objetivo de BASE-03. AUTH-01 sirve /api/v1/me con el Bearer legado; las demás rutas son dobles hasta que sus dominios se integren.
+  description: Contrato objetivo BASE-03 para dobles e integración progresiva.
 security:
   - webSession: []
   - mobileBearer: []
@@ -18,6 +18,128 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Me'}
         '401': {$ref: '#/components/responses/Unauthorized'}
+  /api/v1/catalog/restaurants:
+    post:
+      operationId: createCatalogRestaurant
+      summary: Crear una sede con su categoría por defecto
+      description: Requiere el permiso efectivo de plataforma. La sede se crea sin cobertura configurada.
+      security: &catalogSecurity
+        - legacyBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateCatalogRestaurant'}
+      responses:
+        '201':
+          description: Identificadores de la sede y su categoría por defecto.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedCatalogRestaurant'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/catalog/restaurants/{restaurantId}/deactivation:
+    parameters:
+      - {$ref: '#/components/parameters/CatalogRestaurantId'}
+    put:
+      operationId: deactivateCatalogRestaurant
+      summary: Dar de baja una sede conservando sus relaciones
+      description: Requiere el permiso efectivo de plataforma. Repetir la petición no genera otra baja.
+      security: *catalogSecurity
+      responses:
+        '204':
+          description: La sede está de baja.
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/catalog/restaurants/{restaurantId}/products:
+    parameters:
+      - {$ref: '#/components/parameters/CatalogRestaurantId'}
+    get:
+      operationId: listCatalogProducts
+      summary: Buscar productos de la carta de una sede
+      description: Requiere catalog:admin en la sede activa. Incluye borradores y productos de baja.
+      security: *catalogSecurity
+      parameters:
+        - in: query
+          name: search
+          schema: {type: string, maxLength: 100}
+          description: Subcadena literal del nombre, sin distinguir mayúsculas.
+        - in: query
+          name: page
+          schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+        - {$ref: '#/components/parameters/Size'}
+      responses:
+        '200':
+          description: Productos ordenados por nombre e identificador.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogProductPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/catalog/restaurants/{restaurantId}/dishes:
+    parameters:
+      - {$ref: '#/components/parameters/CatalogRestaurantId'}
+    post:
+      operationId: createCatalogDish
+      summary: Crear un plato en borrador en una sede
+      description: Requiere catalog:admin en la sede activa y una categoría activa de esa sede.
+      security: *catalogSecurity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateCatalogDish'}
+      responses:
+        '201':
+          description: Plato en borrador, sin visibilidad en la carta pública.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogProduct'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '422': {$ref: '#/components/responses/NotApplicable'}
+  /api/v1/catalog/restaurants/{restaurantId}/products/{productId}/publication:
+    parameters:
+      - {$ref: '#/components/parameters/CatalogRestaurantId'}
+      - in: path
+        name: productId
+        required: true
+        schema: {$ref: '#/components/schemas/ExistingId'}
+    put:
+      operationId: setCatalogPublication
+      summary: Cambiar la publicación de un producto de una sede
+      description: >
+        Requiere catalog:admin en la sede activa. Se aplica el último estado escrito;
+        repetir el estado actual no duplica la auditoría. La baja del registro se conserva.
+      security: *catalogSecurity
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {$ref: '#/components/schemas/CatalogPublicationStatus'}
+      responses:
+        '200':
+          description: Publicación actual del producto.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CatalogProduct'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /api/v1/coverage/checks:
     post:
       operationId: checkCoverage
@@ -358,7 +480,17 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Token de acceso OIDC para la audiencia de la API. AUTH-02 configura emisor y sesión.
+    legacyBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token de acceso emitido por la sesión actual de Spring. Los permisos se resuelven desde las concesiones vigentes.
   parameters:
+    CatalogRestaurantId:
+      in: path
+      name: restaurantId
+      required: true
+      schema: {$ref: '#/components/schemas/ExistingId'}
     OrderId:
       in: path
       name: orderId
@@ -391,6 +523,9 @@ components:
     Forbidden:
       description: El rol o permiso activo no permite esta operación.
       content: *problemContent
+    BadRequest:
+      description: Parámetros o cuerpo de petición inválidos.
+      content: *problemContent
     NotFound:
       description: El recurso no existe o no pertenece al ámbito que puede leer el actor.
       content: *problemContent
@@ -404,6 +539,57 @@ components:
       description: Límite de intentos de entrega agotado.
       content: *problemContent
   schemas:
+    CatalogPublicationStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, PAUSED, SOLD_OUT]
+      description: Solo PUBLISHED permite aparecer en la carta pública y añadir o cotizar el producto.
+    CreateCatalogRestaurant:
+      type: object
+      required: [name, type]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255}
+        type: {type: string, minLength: 1, maxLength: 255, description: Nombre de un tipo existente.}
+    CreatedCatalogRestaurant:
+      type: object
+      required: [restaurantId, defaultCategoryId]
+      properties:
+        restaurantId: {$ref: '#/components/schemas/ExistingId'}
+        defaultCategoryId: {$ref: '#/components/schemas/ExistingId'}
+    CreateCatalogDish:
+      type: object
+      required: [name, priceMinorUnits, categoryId, allergenIds, portion]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255}
+        description: {type: [string, 'null'], maxLength: 255}
+        priceMinorUnits: {type: integer, minimum: 0, maximum: 999999999999, description: Importe en céntimos de EUR.}
+        categoryId: {$ref: '#/components/schemas/ExistingId'}
+        allergenIds:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/ExistingId'}
+        calories: {type: integer, minimum: 0, maximum: 2147483647, default: 0}
+        portion: {type: string, enum: [TAPA, HALF, FULL, FAMILY]}
+    CatalogProduct:
+      type: object
+      required: [productId, name, categoryId, active, status, allergens]
+      properties:
+        productId: {$ref: '#/components/schemas/ExistingId'}
+        name: {type: [string, 'null']}
+        categoryId: {$ref: '#/components/schemas/ExistingId'}
+        active: {type: boolean, description: Si el registro conserva el alta en catálogo.}
+        status: {$ref: '#/components/schemas/CatalogPublicationStatus'}
+        allergens:
+          type: array
+          items: {type: string}
+    CatalogProductPage:
+      type: object
+      allOf: [{$ref: '#/components/schemas/PageBase'}]
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/CatalogProduct'}
     ExistingId:
       type: string
       pattern: '^[1-9][0-9]{0,18}$'

@@ -7,9 +7,12 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+import org.hibernate.annotations.BatchSize;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -46,6 +49,12 @@ public abstract class Product extends ActivableEntity {
     protected String image;
     protected BigDecimal price;
 
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 16)
+    @ColumnDefault("'PUBLISHED'")
+    protected MenuStatus menuStatus = MenuStatus.PUBLISHED;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(
             name = "category_id",
@@ -54,6 +63,7 @@ public abstract class Product extends ActivableEntity {
     protected Category category;
 
     @ManyToMany
+    @BatchSize(size = 100)
     @JoinTable(
             name = "product_allergen",
             joinColumns = @JoinColumn(name="product_id"),
@@ -62,7 +72,8 @@ public abstract class Product extends ActivableEntity {
     protected List<Allergen> allergensList;
 
     public boolean isOrderableAt(Long restaurantId) {
-        return isActive() && category.isActive() && category.getRestaurant() != null
+        return isActive() && menuStatus == MenuStatus.PUBLISHED
+                && category.isActive() && category.getRestaurant() != null
                 && restaurantId.equals(category.getRestaurant().getId()) && price != null && price.signum() >= 0;
     }
 

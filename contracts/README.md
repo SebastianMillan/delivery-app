@@ -1,6 +1,6 @@
 # Contratos de Luxury Delivery · BASE-03
 
-`/api/v1` es el contrato objetivo para desarrollo en paralelo. Las fixtures son sintéticas y se pueden cargar en dobles. [AUTH-01](../luxurydelivery/auth-01.md) ya sirve `/api/v1/me` con Bearer legado; las demás rutas de este contrato se incorporan por dominio. El OpenAPI actual se conserva aparte para comprobar la compatibilidad de quienes siguen consumiendo la API existente.
+`/api/v1` es el contrato objetivo para desarrollo en paralelo. Spring ya sirve [`/api/v1/me`](../luxurydelivery/auth-01.md) y el catálogo administrativo con Bearer legado. Las fixtures sintéticas permiten probar el resto de rutas mientras se integran por dominio. El OpenAPI legacy se conserva aparte para comprobar la compatibilidad de los consumidores existentes.
 
 | Archivo | Alcance |
 | --- | --- |
@@ -14,6 +14,8 @@
 | Titular | Operación | Ruta |
 | --- | --- | --- |
 | AUTH | Identidad, roles y membresías de la sesión | `GET /api/v1/me` |
+| CAT | Alta y baja lógica de sedes (plataforma) | `POST /api/v1/catalog/restaurants`, `PUT /api/v1/catalog/restaurants/{restaurantId}/deactivation` |
+| CAT | Buscar productos, crear borrador y actualizar la publicación en una sede | `GET …/{restaurantId}/products`, `POST …/{restaurantId}/dishes`, `PUT …/{restaurantId}/products/{productId}/publication` (bajo `/api/v1/catalog/restaurants`) |
 | CAT | Resolver cobertura para una dirección verificada | `POST /api/v1/coverage/checks` |
 | ORD | Crear cotización a partir de una revisión del carrito | `POST /api/v1/quotes` |
 | ORD / PAY | Crear y recuperar intento de checkout | `POST /api/v1/checkouts`, `GET /api/v1/checkouts/{checkoutId}` |
@@ -28,6 +30,7 @@
 - Para listas: `page` empieza en `0`, `size` por defecto `20`, máximo `100`; la respuesta incluye `items`, `page`, `size` y `hasNext`.
 - Para reintentos de checkout, conservar la cabecera `Idempotency-Key` (UUID); para comandos, conservar `requestId` (UUID), cuerpo y actor. Enviar `expectedVersion` del recurso que recibe el comando. Misma clave con otro cuerpo o versión obsoleta devuelve `409`; volver a leer y revisar la intención antes de una acción nueva.
 - `/me` devuelve `userId`, `globalRoles`, `permissions` globales y `memberships` con `restaurantId`, `roles` y `permissions` locales. El ámbito se verifica en servidor. Las vistas de pedido usan `view=CLIENT|KITCHEN|DISPATCH|RIDER|SUPPORT`; elegir una vista o sede nunca otorga permisos.
+- El catálogo administrativo usa el Bearer actual de Spring. `catalog:admin` permite operar la carta de la sede activa y `platform:admin` permite crear o dar de baja sedes. `DRAFT`, `PAUSED` y `SOLD_OUT` retiran el producto de la carta pública y de la compra sin darle de baja.
 - Los errores son `application/problem+json` con `type`, `title`, `status`, `code` y `traceId`. `401`: sesión ausente o inválida; `403`: actor sin permiso para esa operación; `404`: recurso inexistente o fuera del ámbito; `409`: conflicto con el estado actual; `422`: petición válida que no se puede aplicar.
 - Kafka: `orders.events.v1` con clave `orderId` (igual a `aggregateId`), `eventId` estable para deduplicar y `eventSequence` creciente por pedido. Los mensajes llevan referencias opacas y estados, sin direcciones, coordenadas, texto libre, PIN, tokens ni datos de pago del proveedor.
 

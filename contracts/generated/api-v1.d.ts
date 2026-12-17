@@ -21,6 +21,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/catalog/restaurants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear una sede con su categoría por defecto
+         * @description Requiere el permiso efectivo de plataforma. La sede se crea sin cobertura configurada.
+         */
+        post: operations["createCatalogRestaurant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/restaurants/{restaurantId}/deactivation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Dar de baja una sede conservando sus relaciones
+         * @description Requiere el permiso efectivo de plataforma. Repetir la petición no genera otra baja.
+         */
+        put: operations["deactivateCatalogRestaurant"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/restaurants/{restaurantId}/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Buscar productos de la carta de una sede
+         * @description Requiere catalog:admin en la sede activa. Incluye borradores y productos de baja.
+         */
+        get: operations["listCatalogProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/restaurants/{restaurantId}/dishes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Crear un plato en borrador en una sede
+         * @description Requiere catalog:admin en la sede activa y una categoría activa de esa sede.
+         */
+        post: operations["createCatalogDish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/catalog/restaurants/{restaurantId}/products/{productId}/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+                productId: components["schemas"]["ExistingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Cambiar la publicación de un producto de una sede
+         * @description Requiere catalog:admin en la sede activa. Se aplica el último estado escrito; repetir el estado actual no duplica la auditoría. La baja del registro se conserva.
+         */
+        put: operations["setCatalogPublication"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/coverage/checks": {
         parameters: {
             query?: never;
@@ -312,6 +421,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * @description Solo PUBLISHED permite aparecer en la carta pública y añadir o cotizar el producto.
+         * @enum {string}
+         */
+        CatalogPublicationStatus: "DRAFT" | "PUBLISHED" | "PAUSED" | "SOLD_OUT";
+        CreateCatalogRestaurant: {
+            name: string;
+            /** @description Nombre de un tipo existente. */
+            type: string;
+        };
+        CreatedCatalogRestaurant: {
+            restaurantId: components["schemas"]["ExistingId"];
+            defaultCategoryId: components["schemas"]["ExistingId"];
+        };
+        CreateCatalogDish: {
+            name: string;
+            description?: string | null;
+            /** @description Importe en céntimos de EUR. */
+            priceMinorUnits: number;
+            categoryId: components["schemas"]["ExistingId"];
+            allergenIds: components["schemas"]["ExistingId"][];
+            /** @default 0 */
+            calories: number;
+            /** @enum {string} */
+            portion: "TAPA" | "HALF" | "FULL" | "FAMILY";
+        };
+        CatalogProduct: {
+            productId: components["schemas"]["ExistingId"];
+            name: string | null;
+            categoryId: components["schemas"]["ExistingId"];
+            /** @description Si el registro conserva el alta en catálogo. */
+            active: boolean;
+            status: components["schemas"]["CatalogPublicationStatus"];
+            allergens: string[];
+        };
+        CatalogProductPage: {
+            items: components["schemas"]["CatalogProduct"][];
+        } & components["schemas"]["PageBase"];
         /** @description Identificador decimal opaco de un recurso existente. */
         ExistingId: string;
         /** Format: uuid */
@@ -610,6 +757,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Parámetros o cuerpo de petición inválidos. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description El recurso no existe o no pertenece al ámbito que puede leer el actor. */
         NotFound: {
             headers: {
@@ -648,6 +804,7 @@ export interface components {
         };
     };
     parameters: {
+        CatalogRestaurantId: components["schemas"]["ExistingId"];
         OrderId: components["schemas"]["ExistingId"];
         AssignmentId: components["schemas"]["Uuid"];
         View: "CLIENT" | "KITCHEN" | "DISPATCH" | "RIDER" | "SUPPORT";
@@ -679,6 +836,154 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    createCatalogRestaurant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCatalogRestaurant"];
+            };
+        };
+        responses: {
+            /** @description Identificadores de la sede y su categoría por defecto. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedCatalogRestaurant"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deactivateCatalogRestaurant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description La sede está de baja. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listCatalogProducts: {
+        parameters: {
+            query?: {
+                /** @description Subcadena literal del nombre, sin distinguir mayúsculas. */
+                search?: string;
+                page?: number;
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Productos ordenados por nombre e identificador. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProductPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createCatalogDish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCatalogDish"];
+            };
+        };
+        responses: {
+            /** @description Plato en borrador, sin visibilidad en la carta pública. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProduct"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["NotApplicable"];
+        };
+    };
+    setCatalogPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+                productId: components["schemas"]["ExistingId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    status: components["schemas"]["CatalogPublicationStatus"];
+                };
+            };
+        };
+        responses: {
+            /** @description Publicación actual del producto. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProduct"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     checkCoverage: {

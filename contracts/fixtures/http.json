@@ -1,5 +1,65 @@
 [
   {
+    "name": "catalog-create-restaurant",
+    "actor": "platformAdmin",
+    "operationId": "createCatalogRestaurant",
+    "body": {"name": "Patio del Laurel", "type": "Cocina de autor"},
+    "response": {"status": 201, "body": {"restaurantId": "103", "defaultCategoryId": "306"}}
+  },
+  {
+    "name": "catalog-deactivate-restaurant",
+    "actor": "platformAdmin",
+    "operationId": "deactivateCatalogRestaurant",
+    "parameters": {"path": {"restaurantId": "103"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "catalog-create-dish",
+    "actor": "restaurantAdmin",
+    "operationId": "createCatalogDish",
+    "parameters": {"path": {"restaurantId": "101"}},
+    "body": {"name": "Tortilla de la casa", "priceMinorUnits": 1200, "categoryId": "305", "allergenIds": ["401"], "portion": "FULL"},
+    "response": {
+      "status": 201,
+      "body": {"productId": "302", "name": "Tortilla de la casa", "categoryId": "305", "active": true, "status": "DRAFT", "allergens": ["Huevo"]}
+    }
+  },
+  {
+    "name": "catalog-publish-dish",
+    "actor": "restaurantAdmin",
+    "operationId": "setCatalogPublication",
+    "parameters": {"path": {"restaurantId": "101", "productId": "302"}},
+    "body": {"status": "PUBLISHED"},
+    "response": {
+      "status": 200,
+      "body": {"productId": "302", "name": "Tortilla de la casa", "categoryId": "305", "active": true, "status": "PUBLISHED", "allergens": ["Huevo"]}
+    }
+  },
+  {
+    "name": "catalog-dish-sold-out",
+    "actor": "restaurantAdmin",
+    "operationId": "setCatalogPublication",
+    "parameters": {"path": {"restaurantId": "101", "productId": "302"}},
+    "body": {"status": "SOLD_OUT"},
+    "response": {
+      "status": 200,
+      "body": {"productId": "302", "name": "Tortilla de la casa", "categoryId": "305", "active": true, "status": "SOLD_OUT", "allergens": ["Huevo"]}
+    }
+  },
+  {
+    "name": "catalog-search",
+    "actor": "restaurantAdmin",
+    "operationId": "listCatalogProducts",
+    "parameters": {"path": {"restaurantId": "101"}, "query": {"search": "tortilla", "page": 0, "size": 20}},
+    "response": {
+      "status": 200,
+      "body": {
+        "page": 0, "size": 20, "hasNext": false,
+        "items": [{"productId": "302", "name": "Tortilla de la casa", "categoryId": "305", "active": true, "status": "SOLD_OUT", "allergens": ["Huevo"]}]
+      }
+    }
+  },
+  {
     "name": "coverage-inside",
     "actor": "client",
     "operationId": "checkCoverage",
