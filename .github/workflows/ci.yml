@@ -32,10 +32,14 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
           cache: maven
+      - name: Aislar la base vacía para la prueba de restauración
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: docker exec "$POSTGRES_CONTAINER" createdb -U delivery -T luxury_delivery_test luxury_delivery_restore_test
       - name: Compilar y probar con H2 y PostgreSQL
         working-directory: luxurydelivery
         env:
-          BASE02_TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/luxury_delivery_test
+          BASE02_TEST_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/luxury_delivery_restore_test
           BASE02_TEST_DB_USER: delivery
           BASE02_TEST_DB_PASSWORD: local-ci-fixture-only
           DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/luxury_delivery_test
