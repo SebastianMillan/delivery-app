@@ -16,6 +16,15 @@ public class OrderEventOutbox {
         this.json = json;
     }
 
+    // Like append, this requires the producer to hold the aggregate's write lock.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public long nextSequence(String aggregateId) {
+        return jdbc.sql("""
+                SELECT COALESCE(MAX(event_sequence), 0) + 1
+                FROM order_event_outbox WHERE aggregate_id = :aggregateId
+                """).param("aggregateId", aggregateId).query(Long.class).single();
+    }
+
     // The producer serializes writes for the order and allocates its sequence in this transaction.
     @Transactional(propagation = Propagation.MANDATORY)
     public void append(OrderEvent event) {

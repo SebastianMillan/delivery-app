@@ -1,5 +1,6 @@
 package com.deliverysl.luxurydelivery.order.service;
 
+import com.deliverysl.luxurydelivery.events.OrderEventOutbox;
 import com.deliverysl.luxurydelivery.order.dto.OrderCommand;
 import com.deliverysl.luxurydelivery.order.dto.OrderDTO;
 import com.deliverysl.luxurydelivery.order.exception.OrderNotFoundException;
@@ -10,6 +11,7 @@ import com.deliverysl.luxurydelivery.order.model.OrderAction;
 import com.deliverysl.luxurydelivery.order.model.OrderEvent;
 import com.deliverysl.luxurydelivery.order.model.PaymentStatus;
 import com.deliverysl.luxurydelivery.order.model.StateOrder;
+import com.deliverysl.luxurydelivery.order.repository.CheckoutAttemptRepository;
 import com.deliverysl.luxurydelivery.order.repository.OrderRepository;
 import com.deliverysl.luxurydelivery.user.model.AccessPermission;
 import com.deliverysl.luxurydelivery.user.model.Client;
@@ -20,6 +22,7 @@ import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.RiderRepository;
 import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -27,18 +30,22 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.time.InstantSource;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
 public class OrderService {
+    private static final int EXPIRATION_BATCH_SIZE = 25;
 
     private static final List<StateOrder> CLOSED_STATES = Arrays.stream(StateOrder.values())
             .filter(StateOrder::isClosed).toList();
@@ -47,6 +54,10 @@ public class OrderService {
     private final RiderRepository riders;
     private final OrderMapper mapper;
     private final AccessScopeService access;
+    private final CheckoutAttemptRepository attempts;
+    private final ObjectProvider<OrderEventOutbox> outbox;
+    private final JsonMapper json;
+    private final InstantSource checkoutTime;
 
     @Value("${app.orders.simulated-payment:false}")
     private boolean simulatedPayment;
@@ -56,13 +67,13 @@ public class OrderService {
         Scope scope = scopeOf(actor);
         Order order = orders.findById(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
         requireVisible(order, scope);
-        return detail(order, scope, Instant.now());
+        return detail(order, scope, checkoutTime.instant());
     }
 
     @Transactional(readOnly = true)
     public Page<OrderDTO.Summary> list(User actor, StateOrder state, boolean activeOnly, int page, int size) {
         Scope scope = scopeOf(actor);
-        Instant now = Instant.now();
+        Instant now = checkoutTime.instant();
         return orders.findVisible(scope.role() == UserRole.ADMIN,
                         scope.role() == UserRole.CLIENT ? scope.id() : null, scope.restaurantId(),
                         scope.role() == UserRole.RIDER ? scope.id() : null, state, activeOnly,
@@ -78,7 +89,7 @@ public class OrderService {
         }
         return orders.findFirstByClientIdAndActiveTrueAndStateOrderNotInOrderByCreateDateDescIdDesc(
                         scope.id(), CLOSED_STATES)
-                .map(order -> mapper.toSummary(order, scope.role(), Instant.now()));
+                .map(order -> mapper.toSummary(order, scope.role(), checkoutTime.instant()));
     }
 
     @Transactional(readOnly = true)
@@ -92,7 +103,7 @@ public class OrderService {
                 .toList();
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AcceptanceExpired.class)
     public OrderDTO act(User actor, Long orderId, OrderCommand command) {
         Scope scope = scopeOf(actor);
         Order order = orders.findForUpdate(orderId).orElseThrow(() -> new OrderNotFoundException(orderId));
@@ -104,7 +115,7 @@ public class OrderService {
         }
         String reason = command.reason() == null || command.reason().isBlank() ? null : command.reason().strip();
         validateCommand(command, reason);
-        Instant now = Instant.now();
+        Instant now = checkoutTime.instant();
         OrderEvent previous = order.getHistory().stream()
                 .filter(event -> command.requestId().equals(event.getRequestId()) && scope.id().equals(event.getActorId()))
                 .findFirst().orElse(null);
@@ -118,7 +129,11 @@ public class OrderService {
         if (order.getVersion() != command.expectedVersion()) {
             throw conflict("order.stale-version", "El pedido ha cambiado. Actualiza el detalle antes de continuar.");
         }
-        if (!stateAllows(order, action, scope.role())) {
+        if (action == OrderAction.ACCEPT && expireIfDue(order, now)) {
+            // Return a conflict after committing the system transition and its outbox event.
+            throw new AcceptanceExpired();
+        }
+        if (!stateAllows(order, action, scope.role(), now)) {
             throw conflict("order.invalid-transition", "Esta acción no está disponible en la situación actual del pedido.");
         }
 
@@ -131,7 +146,53 @@ public class OrderService {
                 .requestId(command.requestId()).expectedVersion(command.expectedVersion())
                 .reason(reason).delayMinutes(command.delayMinutes()).build());
         orders.flush();
+        if (action == OrderAction.ACCEPT && order.isVerifiedPayment()) {
+            publishStateChange(order, command.requestId(), now);
+        }
         return detail(order, scope, now);
+    }
+
+    @Transactional
+    public int expireDueOrders() {
+        Instant now = checkoutTime.instant();
+        int expired = 0;
+        for (Order order : orders.findDueForUpdate(now, EXPIRATION_BATCH_SIZE)) {
+            if (expireIfDue(order, now)) {
+                expired++;
+            }
+        }
+        return expired;
+    }
+
+    private boolean expireIfDue(Order order, Instant now) {
+        if (!acceptanceExpired(order, now)) {
+            return false;
+        }
+        close(order, StateOrder.CANCELLED);
+        order.addEvent(OrderEvent.builder().action(OrderAction.CANCEL)
+                .stateAfter(order.getStateOrder()).paymentAfter(order.getPaymentStatus())
+                .occurredAt(now).reason("Venció el plazo de aceptación de cocina.").build());
+        orders.flush();
+        publishStateChange(order, order.getCheckoutId(), now);
+        return true;
+    }
+
+    private boolean acceptanceExpired(Order order, Instant now) {
+        return order.getStateOrder() == StateOrder.PENDING && order.isVerifiedPayment()
+                && order.getPaymentStatus() == PaymentStatus.CAPTURED && order.getAcceptBy() != null
+                && !now.isBefore(order.getAcceptBy());
+    }
+
+    private void publishStateChange(Order order, UUID correlationId, Instant now) {
+        var events = outbox.getObject();
+        String aggregateId = order.getId().toString();
+        long sequence = events.nextSequence(aggregateId);
+        if (sequence == 1) {
+            throw new IllegalStateException("The verified order's creation event is missing");
+        }
+        events.append(new com.deliverysl.luxurydelivery.events.OrderEvent(UUID.randomUUID(), "order.state-changed",
+                1, aggregateId, order.getVersion(), sequence, now, correlationId,
+                json.createObjectNode().put("state", order.getStateOrder().name())));
     }
 
     private void apply(Order order, Scope scope, OrderCommand command, String reason, Instant now) {
@@ -186,6 +247,9 @@ public class OrderService {
             order.setPaymentStatus(PaymentStatus.RELEASED);
         } else if (order.getPaymentStatus() == PaymentStatus.CAPTURED) {
             order.setPaymentStatus(PaymentStatus.REFUND_PENDING);
+            if (order.isVerifiedPayment()) {
+                attempts.markRefundPending(order.getId());
+            }
         }
     }
 
@@ -201,14 +265,14 @@ public class OrderService {
         };
     }
 
-    private boolean stateAllows(Order order, OrderAction action, UserRole role) {
+    private boolean stateAllows(Order order, OrderAction action, UserRole role, Instant now) {
         StateOrder state = order.getStateOrder();
         boolean assigned = order.getRider() != null;
         boolean acknowledged = order.getRiderAcceptedAt() != null;
         boolean incident = order.getOpenIncident() != null;
         boolean beforePickup = !state.isClosed() && state != StateOrder.ON_DELIVERY;
         return switch (action) {
-            case ACCEPT -> state == StateOrder.PENDING && !incident
+            case ACCEPT -> state == StateOrder.PENDING && !incident && !acceptanceExpired(order, now)
                     && ((simulatedPayment && !order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.AUTHORIZED)
                     || (order.isVerifiedPayment() && order.getPaymentStatus() == PaymentStatus.CAPTURED));
             case REJECT -> state == StateOrder.PENDING;
@@ -257,7 +321,7 @@ public class OrderService {
 
     private OrderDTO detail(Order order, Scope scope, Instant now) {
         List<OrderAction> actions = Arrays.stream(OrderAction.values())
-                .filter(action -> roleAllows(action, scope.role()) && stateAllows(order, action, scope.role()))
+                .filter(action -> roleAllows(action, scope.role()) && stateAllows(order, action, scope.role(), now))
                 .toList();
         return mapper.toDto(order, scope.role(), scope.id(), actions, now);
     }
@@ -312,6 +376,12 @@ public class OrderService {
 
     private OrderWorkflowException conflict(String code, String message) {
         return new OrderWorkflowException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private static final class AcceptanceExpired extends OrderWorkflowException {
+        private AcceptanceExpired() {
+            super(HttpStatus.CONFLICT, "order.acceptance-expired", "Venció el plazo de aceptación del pedido.");
+        }
     }
 
     private record Scope(User user, UserRole role, Long restaurantId) {

@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +28,15 @@ public interface OrderRepository extends BaseRepository<Order, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findForUpdate(Long id);
+
+    @Query(value = """
+            select * from orders
+            where state_order = 'PENDING' and verified_payment and payment_status = 'CAPTURED'
+                and accept_by <= :now
+            order by accept_by, id
+            limit :batchSize for update skip locked
+            """, nativeQuery = true)
+    List<Order> findDueForUpdate(Instant now, int batchSize);
 
     @EntityGraph(attributePaths = "restaurant")
     @Query("""

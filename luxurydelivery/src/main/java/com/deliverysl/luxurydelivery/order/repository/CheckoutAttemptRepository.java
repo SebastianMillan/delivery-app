@@ -3,6 +3,7 @@ package com.deliverysl.luxurydelivery.order.repository;
 import com.deliverysl.luxurydelivery.order.model.CheckoutAttempt;
 import com.deliverysl.luxurydelivery.order.model.CheckoutAttempt.Status;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.Optional;
@@ -19,4 +20,11 @@ public interface CheckoutAttemptRepository extends JpaRepository<CheckoutAttempt
 
     Optional<CheckoutAttempt> findByClientIdAndCartRevisionAndStatusIn(Long clientId, UUID revision,
                                                                       Set<Status> statuses);
+
+    @Modifying
+    @Query("""
+            update CheckoutAttempt a set a.refundStatus = REFUND_PENDING
+            where a.orderId = :orderId and a.status = COMPLETED and a.refundStatus = NONE
+            """)
+    void markRefundPending(Long orderId);
 }

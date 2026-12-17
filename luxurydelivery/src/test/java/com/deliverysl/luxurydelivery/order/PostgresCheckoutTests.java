@@ -1,47 +1,66 @@
 package com.deliverysl.luxurydelivery.order;
 
 import com.deliverysl.luxurydelivery.coverage.service.VerifiedDeliveryCoverage.VerifiedPoint;
+import com.deliverysl.luxurydelivery.events.LocalKafka;
+import com.deliverysl.luxurydelivery.events.OrderEvent;
 import com.deliverysl.luxurydelivery.events.OrderEventJson;
+import com.deliverysl.luxurydelivery.events.OrderEventOutbox;
+import com.deliverysl.luxurydelivery.events.OrderEventRelay;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver;
 import com.deliverysl.luxurydelivery.geo.service.VerifiedAddressResolver.VerifiedAddress;
 import com.deliverysl.luxurydelivery.order.exception.OrderWorkflowException;
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort;
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort.PaymentTarget;
 import com.deliverysl.luxurydelivery.order.service.CheckoutPaymentPort.VerifiedCapture;
+import com.deliverysl.luxurydelivery.order.service.OrderDeadlineWorker;
+import com.deliverysl.luxurydelivery.order.service.OrderService;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.HttpHeaders.AUTHORIZATION;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
@@ -57,6 +76,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class PostgresCheckoutTests {
     private static final Instant NOW = Instant.parse("2030-01-15T12:00:00Z");
+    private static final Instant ACCEPT_BY = NOW.plusSeconds(10);
     private static final String QUOTES = "/api/v1/quotes";
     private static final String CHECKOUTS = "/api/v1/checkouts";
     private static final String ZONE = "POLYGON((0 0,4 0,4 4,0 4,0 0))";
@@ -68,6 +88,10 @@ class PostgresCheckoutTests {
     @Autowired private JsonMapper json;
     @Autowired private CheckoutPaymentPort payments;
     @Autowired private OrderEventJson eventJson;
+    @Autowired private OrderEventOutbox outbox;
+    @Autowired private OrderService orders;
+    @Autowired private ApplicationContext application;
+    @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private TransactionTemplate transactions;
     @MockitoBean private VerifiedAddressResolver addresses;
     @MockitoBean private InstantSource checkoutTime;
@@ -353,9 +377,141 @@ class PostgresCheckoutTests {
         send("/orders/" + orderId + "/actions", admin, Map.of(
                 "action", "CANCEL", "requestId", UUID.randomUUID(), "expectedVersion", 1, "reason", "Cierre de prueba"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.paymentStatus").value("REFUND_PENDING"));
+        read(customer, checkoutId).andExpect(jsonPath("$.refundStatus").value("REFUND_PENDING"));
         send("/orders/" + orderId + "/actions", admin,
                 Map.of("action", "CONFIRM_REFUND", "requestId", UUID.randomUUID(), "expectedVersion", 2))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("order.invalid-transition"));
+    }
+
+    @Test
+    void lateAcceptCommitsTheSystemClosureBeforeReturningConflictAndDoesNotRepeatIt() throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        var command = acceptCommand();
+        when(checkoutTime.instant()).thenReturn(ACCEPT_BY);
+
+        accept(fixture, command).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("order.acceptance-expired"));
+        accept(fixture, command).andExpect(status().isConflict());
+        assertThat(orders.expireDueOrders()).isZero();
+        assertExpired(fixture);
+    }
+
+    @Test
+    void workerSkipsAnOrderLockedByAcceptanceAndTheAcceptRetryDoesNotPublishTwice() throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        var command = acceptCommand();
+        var accepted = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var winner = pool.submit(() -> transactions.executeWithoutResult(transaction -> {
+                assertDoesNotThrow(() -> accept(fixture, command).andExpect(status().isOk()));
+                accepted.countDown();
+                awaitSignal(release);
+            }));
+            try {
+                awaitSignal(accepted);
+                when(checkoutTime.instant()).thenReturn(ACCEPT_BY);
+                assertThat(orders.expireDueOrders()).isZero();
+            } finally {
+                release.countDown();
+            }
+            winner.get(15, TimeUnit.SECONDS);
+        }
+
+        accept(fixture, command).andExpect(status().isOk()).andExpect(jsonPath("$.stateOrder").value("IN_KITCHEN"));
+        assertThat(orders.expireDueOrders()).isZero();
+        read(customer, fixture.checkoutId()).andExpect(jsonPath("$.refundStatus").value("NONE"));
+        assertStateEvent(fixture, "IN_KITCHEN", (UUID) command.get("requestId"));
+    }
+
+    @Test
+    void workerWinningTheRowLockMakesConcurrentAcceptanceStale() throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        var command = acceptCommand();
+        var expired = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var accepting = new CountDownLatch(1);
+        when(checkoutTime.instant()).thenReturn(ACCEPT_BY);
+
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var winner = pool.submit(() -> transactions.executeWithoutResult(transaction -> {
+                assertThat(orders.expireDueOrders()).isOne();
+                expired.countDown();
+                awaitSignal(release);
+            }));
+            try {
+                awaitSignal(expired);
+                var loser = pool.submit(() -> {
+                    accepting.countDown();
+                    accept(fixture, command).andExpect(status().isConflict())
+                            .andExpect(jsonPath("$.code").value("order.stale-version"));
+                    return null;
+                });
+                awaitSignal(accepting);
+                release.countDown();
+                loser.get(15, TimeUnit.SECONDS);
+            } finally {
+                release.countDown();
+            }
+            winner.get(15, TimeUnit.SECONDS);
+        }
+        assertExpired(fixture);
+    }
+
+    @Test
+    void aRestartedOptInWorkerRecoversAnOverdueOrderAfterRollback() throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        assertThat(application.getBeansOfType(OrderDeadlineWorker.class)).isEmpty();
+        assertThat(orders.expireDueOrders()).isZero();
+        when(checkoutTime.instant()).thenReturn(ACCEPT_BY);
+
+        transactions.executeWithoutResult(transaction -> {
+            assertThat(orders.expireDueOrders()).isOne();
+            transaction.setRollbackOnly();
+        });
+        assertThat(orderEvents(fixture.orderId())).hasSize(1);
+        read(customer, fixture.checkoutId()).andExpect(jsonPath("$.refundStatus").value("NONE"));
+
+        try (var worker = new AnnotationConfigApplicationContext()) {
+            worker.setParent(application);
+            worker.getEnvironment().setActiveProfiles("postgres", "order-deadlines");
+            worker.register(OrderDeadlineWorker.class);
+            worker.refresh();
+            await().atMost(Duration.ofSeconds(10)).until(() -> orderEvents(fixture.orderId()).size() == 2);
+        }
+        assertExpired(fixture);
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "EVT01_KAFKA_HOME", matches = ".+")
+    void expiryPersistsWithoutKafkaAndTheRelayPublishesItAfterCreationWhenTheBrokerStarts(@TempDir Path temp)
+            throws Exception {
+        var fixture = orderAwaitingAcceptance();
+        when(checkoutTime.instant()).thenReturn(ACCEPT_BY);
+        assertThat(orders.expireDueOrders()).isOne();
+        var expected = orderEvents(fixture.orderId());
+        assertExpired(fixture);
+        int pending = jdbc.sql("SELECT count(*) FROM order_event_outbox WHERE published_at IS NULL")
+                .query(Integer.class).single();
+
+        try (var broker = new LocalKafka(temp)) {
+            broker.start();
+            broker.createTopic();
+            var producer = broker.producerFactory();
+            try {
+                var relay = new OrderEventRelay(outbox, new KafkaTemplate<>(producer), transactionManager);
+                for (int published = 0; published < pending; published++) {
+                    assertThat(relay.publishNext()).isTrue();
+                }
+                assertThat(relay.publishNext()).isFalse();
+                assertThat(broker.readRecords(pending).stream()
+                        .filter(record -> record.key().equals(Long.toString(fixture.orderId())))
+                        .map(record -> eventJson.read(record.value())).toList()).containsExactlyElementsOf(expected);
+            } finally {
+                producer.destroy();
+            }
+        }
     }
 
     @Test
@@ -478,6 +634,59 @@ class PostgresCheckoutTests {
     private UUID startCheckout() throws Exception {
         return id(body(start(customer, createQuote(), revision, UUID.randomUUID())
                 .andExpect(status().isCreated())), "checkoutId");
+    }
+
+    private AwaitingAcceptance orderAwaitingAcceptance() throws Exception {
+        UUID checkoutId = startCheckout();
+        long orderId = payments.confirm(capture(payments.prepare(checkoutId), NOW)).orderId();
+        jdbc.sql("UPDATE orders SET accept_by = :deadline WHERE id = :id")
+                .param("id", orderId).param("deadline", ACCEPT_BY.atOffset(ZoneOffset.UTC)).update();
+        return new AwaitingAcceptance(checkoutId, orderId, bearer(seedUser(UserRole.EMPLOYEE)));
+    }
+
+    private record AwaitingAcceptance(UUID checkoutId, long orderId, String kitchen) {}
+
+    private Map<String, Object> acceptCommand() {
+        return Map.of("action", "ACCEPT", "requestId", UUID.randomUUID(), "expectedVersion", 0);
+    }
+
+    private ResultActions accept(AwaitingAcceptance fixture, Map<String, Object> command) throws Exception {
+        return send("/orders/" + fixture.orderId() + "/actions", fixture.kitchen(), command);
+    }
+
+    private void assertExpired(AwaitingAcceptance fixture) throws Exception {
+        read(customer, fixture.checkoutId()).andExpect(jsonPath("$.status").value("COMPLETED"))
+                .andExpect(jsonPath("$.refundStatus").value("REFUND_PENDING"))
+                .andExpect(jsonPath("$.orderId").value(Long.toString(fixture.orderId())));
+        mvc.perform(get("/orders/{id}", fixture.orderId()).header(AUTHORIZATION, customer))
+                .andExpect(jsonPath("$.stateOrder").value("CANCELLED"))
+                .andExpect(jsonPath("$.paymentStatus").value("REFUND_PENDING"))
+                .andExpect(jsonPath("$.history.length()").value(2));
+        assertThat(jdbc.sql("""
+                SELECT action, actor_id, reason FROM order_event WHERE order_id = :id ORDER BY id DESC LIMIT 1
+                """).param("id", fixture.orderId()).query().singleRow())
+                .containsEntry("action", "CANCEL").containsEntry("actor_id", null)
+                .containsEntry("reason", "Venció el plazo de aceptación de cocina.");
+        assertStateEvent(fixture, "CANCELLED", fixture.checkoutId());
+    }
+
+    private List<OrderEvent> orderEvents(long orderId) {
+        return jdbc.sql("SELECT envelope::text FROM order_event_outbox WHERE aggregate_id = :id ORDER BY event_sequence")
+                .param("id", Long.toString(orderId)).query(String.class).list().stream().map(eventJson::read).toList();
+    }
+
+    private void assertStateEvent(AwaitingAcceptance fixture, String state, UUID correlationId) {
+        var events = orderEvents(fixture.orderId());
+        assertThat(events).hasSize(2).extracting(OrderEvent::eventSequence).containsExactly(1L, 2L);
+        var transition = events.getLast();
+        assertThat(transition.eventType()).isEqualTo("order.state-changed");
+        assertThat(transition.aggregateVersion()).isOne();
+        assertThat(transition.correlationId()).isEqualTo(correlationId);
+        assertThat(transition.payload()).isEqualTo(json.createObjectNode().put("state", state));
+    }
+
+    private static void awaitSignal(CountDownLatch latch) {
+        assertDoesNotThrow(() -> assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue());
     }
 
     private static VerifiedCapture capture(PaymentTarget target, Instant capturedAt) {

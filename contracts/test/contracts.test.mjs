@@ -241,6 +241,10 @@ test('AsyncAPI es válido y las fixtures son eventos de pedido ordenados y sin P
 
   const validEvent = eventValidator(message.payload);
   const created = events[0].value;
+  const expired = { ...events[1].value, correlationId: created.correlationId, payload: { state: 'CANCELLED' } };
+  assert.equal(validEvent(expired), true);
+  assert.equal(expired.eventSequence, created.eventSequence + 1);
+  assert.equal(validEvent({ ...expired, payload: { ...expired.payload, refundStatus: 'REFUND_PENDING' } }), false);
   assert.equal(validEvent({ ...created, schemaVersion: 2 }), false);
   assert.equal(validEvent({ ...created, eventType: 'message.created' }), false);
   assert.equal(validEvent({ ...created, address: 'Dirección ficticia' }), false);
