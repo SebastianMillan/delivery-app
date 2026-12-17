@@ -496,10 +496,11 @@ class PostgresCheckoutTests {
         int pending = jdbc.sql("SELECT count(*) FROM order_event_outbox WHERE published_at IS NULL")
                 .query(Integer.class).single();
 
-        try (var broker = new LocalKafka(temp); var metrics = new SimpleMeterRegistry()) {
+        try (var broker = new LocalKafka(temp)) {
             broker.start();
             broker.createTopic();
             var producer = broker.producerFactory();
+            var metrics = new SimpleMeterRegistry();
             try {
                 var relay = new OrderEventRelay(outbox, new KafkaTemplate<>(producer), transactionManager, metrics);
                 for (int published = 0; published < pending; published++) {
@@ -510,6 +511,7 @@ class PostgresCheckoutTests {
                         .filter(record -> record.key().equals(Long.toString(fixture.orderId())))
                         .map(record -> eventJson.read(record.value())).toList()).containsExactlyElementsOf(expected);
             } finally {
+                metrics.close();
                 producer.destroy();
             }
         }
