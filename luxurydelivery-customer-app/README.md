@@ -90,6 +90,14 @@ del mismo intento tras perder la respuesta del POST (`201`, luego `200`). La otr
 `404`. Al adelantar el vencimiento en la base desechable y reconsultar, la API devolvió `EXPIRED`
 sin crear ningún pedido. Las pruebas HTTP simuladas cubren la confirmación y el cargo tardío.
 
+## Consultar el PIN de recepción (`CLI-03`, opt-in)
+
+Arranca la app con `checkout-v1` y el backend con [DSP-02](../luxurydelivery/dispatch-02.md).
+Como cliente titular, abre el pedido desde **Mi perfil** o desde **Ver pedido** en la compra
+confirmada. Cuando reparto confirme la recogida, pulsa **Actualizar estado** y **Ver PIN**.
+Comparte el código con el rider al recibir el pedido. La app retira el código cuando sales
+del detalle, vence el plazo o el servidor confirma la entrega.
+
 ## Preparar Android o iOS
 
 Desde este módulo, instala con `npm ci` para usar la versión de Capacitor del lockfile. Sustituye el dominio de ejemplo por el de staging, con un certificado válido para el dispositivo. La URL puede incluir el prefijo que exponga el proxy (p. ej. `/api`); el backend actual sirve `/catalog`, `/cart` y `/auth/session` sin ese prefijo.
