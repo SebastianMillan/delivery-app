@@ -49,7 +49,7 @@ jobs:
           ./mvnw -B -ntp -Dpostgres.tests=true -Dcat02.postgres.tests=true
           -Dgeo01.postgres.tests=true -Dord01.postgres.tests=true -Dpay02.postgres.tests=true
           -Ddsp01.postgres.tests=true -Dmsg01.postgres.tests=true -Dmsg02.postgres.tests=true
-          -Dmsg03.postgres.tests=true clean verify
+          -Dmsg03.postgres.tests=true -Dgeo02.postgres.tests=true clean verify
 
   node:
     name: ${{ matrix.module }}

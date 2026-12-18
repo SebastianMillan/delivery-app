@@ -574,6 +574,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/tracking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar la última posición durante la entrega de un pedido propio
+         * @description Solo el cliente titular. Requiere una asignación DSP vigente con el pedido en reparto.
+         */
+        get: operations["getOrderTracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar la última posición de la asignación vigente
+         * @description Solo el titular del pedido y su rider asignado durante el reparto. No hay historial.
+         */
+        get: operations["getAssignmentLocation"];
+        /**
+         * Publicar una posición de un encargo propio en reparto
+         * @description Solo el rider vigente. Enviar una sola muestra (máximo 1024 bytes), con secuencia y hora crecientes para esta asignación. La hora debe corresponder al reparto, con hasta 60 s de antigüedad y 5 s de adelanto. Se acepta una muestra nueva cada 5 s, según el reloj del servidor. Repetir el último cuerpo aceptado no escribe ni renueva su vigencia. Muestras anteriores, con la misma secuencia y distinto contenido o que no avanzan la hora devuelven 409.
+         */
+        put: operations["putAssignmentLocation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -953,6 +1001,36 @@ export interface components {
             nextAfter: number;
             hasNext: boolean;
         };
+        AssignmentLocationSample: {
+            latitude: number;
+            longitude: number;
+            accuracyMeters: number;
+            /** @description Entero JSON. Crece por asignación; puede saltar valores. */
+            sequence: number;
+            /**
+             * Format: date-time
+             * @description Hora de la muestra con zona y precisión de milisegundos como máximo.
+             */
+            sampledAt: string;
+        };
+        AssignmentLocation: {
+            assignmentId: components["schemas"]["Uuid"];
+            /** @description Actual hasta los 30 s; última conocida hasta los 10 min; no disponible si falta o caduca. */
+            status: string;
+            position: components["schemas"]["AssignmentLocationSample"] | null;
+            /** @description Edad de la muestra en segundos enteros; null junto con position cuando no está disponible. */
+            ageSeconds: number | null;
+        } & ({
+            /** @enum {string} */
+            status?: "CURRENT" | "LAST_KNOWN";
+            position?: components["schemas"]["AssignmentLocationSample"];
+            ageSeconds?: number;
+        } | {
+            /** @constant */
+            status?: "UNAVAILABLE";
+            position?: null;
+            ageSeconds?: null;
+        });
         OrderNotice: {
             eventId: components["schemas"]["Uuid"];
             orderId: components["schemas"]["ExistingId"];
@@ -2210,6 +2288,119 @@ export interface operations {
             /** @description El tipo de contenido debe ser application/json. */
             415: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getOrderTracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado de la última posición; puede no estar disponible. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentLocation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAssignmentLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado de la última posición; puede no estar disponible. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentLocation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAssignmentLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentLocationSample"];
+            };
+        };
+        responses: {
+            /** @description Muestra guardada o reintento de la última aún retenida. Sin cuerpo. */
+            204: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Cuerpo mayor que el límite admitido. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description El tipo de contenido debe ser application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            422: components["responses"]["NotApplicable"];
+            /** @description El rider debe esperar antes de enviar otra muestra de esta asignación. */
+            429: {
+                headers: {
+                    "Retry-After": "5";
                     [name: string]: unknown;
                 };
                 content: {

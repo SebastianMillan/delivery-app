@@ -172,6 +172,27 @@ test('el chat usa la asignación vigente, conserva el reintento y solo publica s
   }
 });
 
+test('el seguimiento conserva la muestra del encargo y distingue cuándo deja de estar disponible', () => {
+  const { assignmentId } = getExchange('rider-pickup').response.body;
+  const sent = getExchange('rider-tracking-send');
+  const current = getExchange('client-tracking-current').response.body;
+  const stale = getExchange('rider-tracking-last-known').response.body;
+  const unavailable = getExchange('client-tracking-unavailable').response.body;
+  assert.deepEqual(sent, getExchange('rider-tracking-retry'));
+  assert.equal(sent.request.url, `/api/v1/assignments/${assignmentId}/location`);
+  assert.equal(sent.response.body, undefined);
+  assert.deepEqual(current.position, sent.request.body);
+  assert.deepEqual(stale.position, current.position);
+  assert.equal(current.status, 'CURRENT');
+  assert.equal(stale.status, 'LAST_KNOWN');
+  assert.deepEqual(unavailable, { assignmentId, status: 'UNAVAILABLE', position: null, ageSeconds: null });
+  assert.equal(getExchange('rider-tracking-rate-limited').response.headers['Retry-After'], '5');
+  assert.equal(getExchange('rider-tracking-closed').response.status, 404);
+  const validates = httpValidator(openapi.components.schemas.AssignmentLocation);
+  assert.equal(validates({ ...current, status: 'UNAVAILABLE' }), false);
+  assert.equal(validates({ ...unavailable, status: 'CURRENT' }), false);
+});
+
 test('el catálogo conserva la exploración por CP y admite consultas por dirección propia', () => {
   for (const operationId of ['listPublicRestaurants', 'getPublicMenu']) {
     const route = operations.get(operationId);

@@ -1089,6 +1089,85 @@
     }
   },
   {
+    "name": "client-tracking-unavailable",
+    "actor": "client",
+    "operationId": "getOrderTracking",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"assignmentId": "00000000-0000-4000-8000-000000000009", "status": "UNAVAILABLE", "position": null, "ageSeconds": null}
+    }
+  },
+  {
+    "name": "rider-tracking-send",
+    "actor": "rider",
+    "operationId": "putAssignmentLocation",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"latitude": 36.125, "longitude": -6.25, "accuracyMeters": 12, "sequence": 1, "sampledAt": "2030-01-15T12:45:00Z"},
+    "response": {"status": 204, "headers": {"Cache-Control": "no-store"}}
+  },
+  {
+    "name": "rider-tracking-retry",
+    "actor": "rider",
+    "operationId": "putAssignmentLocation",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"latitude": 36.125, "longitude": -6.25, "accuracyMeters": 12, "sequence": 1, "sampledAt": "2030-01-15T12:45:00Z"},
+    "response": {"status": 204, "headers": {"Cache-Control": "no-store"}}
+  },
+  {
+    "name": "client-tracking-current",
+    "actor": "client",
+    "operationId": "getOrderTracking",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "assignmentId": "00000000-0000-4000-8000-000000000009", "status": "CURRENT", "ageSeconds": 5,
+        "position": {"latitude": 36.125, "longitude": -6.25, "accuracyMeters": 12, "sequence": 1, "sampledAt": "2030-01-15T12:45:00Z"}
+      }
+    }
+  },
+  {
+    "name": "rider-tracking-last-known",
+    "actor": "rider",
+    "operationId": "getAssignmentLocation",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "assignmentId": "00000000-0000-4000-8000-000000000009", "status": "LAST_KNOWN", "ageSeconds": 45,
+        "position": {"latitude": 36.125, "longitude": -6.25, "accuracyMeters": 12, "sequence": 1, "sampledAt": "2030-01-15T12:45:00Z"}
+      }
+    }
+  },
+  {
+    "name": "rider-tracking-rate-limited",
+    "actor": "rider",
+    "operationId": "putAssignmentLocation",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"latitude": 36.1251, "longitude": -6.25, "accuracyMeters": 12, "sequence": 2, "sampledAt": "2030-01-15T12:45:01Z"},
+    "response": {
+      "status": 429,
+      "headers": {"Cache-Control": "no-store", "Retry-After": "5"},
+      "body": {"type": "urn:luxury:problem:tracking.rate-limit", "title": "Too Many Requests", "status": 429, "code": "tracking.rate-limit", "traceId": "00000000000000000000000000000003"}
+    }
+  },
+  {
+    "name": "rider-tracking-closed",
+    "actor": "rider",
+    "operationId": "putAssignmentLocation",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"latitude": 36.125, "longitude": -6.25, "accuracyMeters": 12, "sequence": 1, "sampledAt": "2030-01-15T12:45:00Z"},
+    "response": {
+      "status": 404,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"type": "urn:luxury:problem:tracking.not-found", "title": "Not Found", "status": 404, "code": "tracking.not-found", "traceId": "00000000000000000000000000000003"}
+    }
+  },
+  {
     "name": "rider-deliver",
     "actor": "rider",
     "operationId": "actOnAssignment",

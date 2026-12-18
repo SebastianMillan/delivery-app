@@ -30,6 +30,8 @@
 | DSP | Disponibilidad, ofertas propias y respuesta a la oferta | `PUT /api/v1/rider/availability`, `GET /api/v1/rider/offers`, `POST /api/v1/rider/offers/{offerId}/actions` |
 | DSP | Consultar encargo activo, leerlo por ID y operar recogida/entrega | `GET /api/v1/rider/assignment`, `GET /api/v1/assignments/{assignmentId}`, `POST /api/v1/assignments/{assignmentId}/actions` |
 | DSP | Ver PIN de recepción (solo el cliente propietario mientras va en ruta) | `GET /api/v1/orders/{orderId}/delivery-pin` |
+| GEO | Consultar la última posición durante el reparto | `GET /api/v1/orders/{orderId}/tracking` (titular), `GET /api/v1/assignments/{assignmentId}/location` (titular y rider) |
+| GEO | Publicar una muestra privada del encargo | `PUT /api/v1/assignments/{assignmentId}/location` (rider) |
 | MSG | Encontrar el chat vigente de un pedido propio | `GET /api/v1/orders/{orderId}/chat-assignment` |
 | MSG | Leer y enviar texto entre cliente titular y rider vigente | `GET` y `POST /api/v1/assignments/{assignmentId}/messages` |
 | MSG | [Consultar avisos de pedidos propios y activos](../luxurydelivery/msg-01.md) | `GET /api/v1/notifications` |
@@ -139,6 +141,12 @@ Activa `postgres,dispatch,assignment-chat` para usar el Bearer legado. El client
 El envío admite hasta 1.000 caracteres Unicode y 16 KiB de JSON, sin texto vacío, controles (salvo tabulación y saltos de línea) ni otros campos. Genera un `clientMessageId` UUID por envío y reutilízalo con el mismo texto exacto ante un resultado incierto. El límite es de 500 mensajes nuevos por hilo. Para leer, arranca en `after=0`: `limit` admite 1–100 entradas, por defecto 20. Conserva `nextAfter` para continuar o consultar mensajes posteriores y vuelve a `0` al cambiar de asignación. `message.created` incluye solo `messageId` en el payload de Kafka. Las fixtures `client-chat-*` y `rider-chat-*` muestran el envío, el reintento, el cierre y un hilo nuevo tras reasignar.
 
 Flyway aplica V115 después de V110 de MSG-02. Para probar con PostgreSQL/PostGIS, desde `luxurydelivery/` ejecuta `./mvnw -Dmsg03.postgres.tests=true -Dtest=PostgresAssignmentChatTests test` con `DB_URL`, `DB_USER` y `DB_PASSWORD` de una base de pruebas. Si defines `EVT01_KAFKA_HOME`, también se prueba con Kafka real.
+
+### Última posición del encargo GEO-02
+
+El [seguimiento local](../luxurydelivery/geo-02.md) usa `postgres,dispatch,assignment-tracking` y Bearer legado. Solo acepta muestras por `PUT` JSON de la asignación del rider en reparto. El `204` confirma la última muestra o su reintento exacto; tras `429`, respeta `Retry-After` y envía la muestra más reciente. Ante `409` puedes reconsultar la posición vigente; ante `404` descarta la muestra y su asociación con el encargo. Nunca reenvíes una muestra pendiente a otro `assignmentId`.
+
+Las lecturas privadas distinguen `CURRENT`, `LAST_KNOWN` y `UNAVAILABLE`. Las fixtures `client-tracking-*` y `rider-tracking-*` usan el mismo `assignmentId` de `rider-pickup` y `rider-deliver`. Las posiciones solo aparecen en el JSON privado, nunca en parámetros ni en `events.json`.
 
 ## Generar, validar y comparar
 

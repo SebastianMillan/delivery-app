@@ -809,6 +809,79 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /api/v1/orders/{orderId}/tracking:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    get:
+      operationId: getOrderTracking
+      summary: Consultar la última posición durante la entrega de un pedido propio
+      description: Solo el cliente titular. Requiere una asignación DSP vigente con el pedido en reparto.
+      security: [{legacyBearer: []}]
+      responses:
+        '200': &privateLocationResponse
+          description: Estado de la última posición; puede no estar disponible.
+          headers: *chatPrivateHeaders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssignmentLocation'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/assignments/{assignmentId}/location:
+    parameters:
+      - {$ref: '#/components/parameters/AssignmentId'}
+    get:
+      operationId: getAssignmentLocation
+      summary: Consultar la última posición de la asignación vigente
+      description: Solo el titular del pedido y su rider asignado durante el reparto. No hay historial.
+      security: [{legacyBearer: []}]
+      responses:
+        '200': *privateLocationResponse
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    put:
+      operationId: putAssignmentLocation
+      summary: Publicar una posición de un encargo propio en reparto
+      description: >
+        Solo el rider vigente. Enviar una sola muestra (máximo 1024 bytes), con secuencia y hora crecientes
+        para esta asignación. La hora debe corresponder al reparto, con hasta 60 s de antigüedad y 5 s
+        de adelanto. Se acepta una muestra nueva cada 5 s, según el reloj del servidor. Repetir
+        el último cuerpo aceptado no escribe ni renueva su vigencia. Muestras anteriores, con la misma
+        secuencia y distinto contenido o que no avanzan la hora devuelven 409.
+      security: [{legacyBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssignmentLocationSample'}
+      responses:
+        '204':
+          description: Muestra guardada o reintento de la última aún retenida. Sin cuerpo.
+          headers: *chatPrivateHeaders
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Cuerpo mayor que el límite admitido.
+          content: &locationProblemContent
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415':
+          description: El tipo de contenido debe ser application/json.
+          content: *locationProblemContent
+        '422': {$ref: '#/components/responses/NotApplicable'}
+        '429':
+          description: El rider debe esperar antes de enviar otra muestra de esta asignación.
+          headers:
+            Retry-After:
+              required: true
+              schema: {type: string, const: '5'}
+          content: *locationProblemContent
   /api/v1/notifications:
     get:
       operationId: listMyOrderNotices
@@ -1472,6 +1545,50 @@ components:
           items: {$ref: '#/components/schemas/AssignmentMessage'}
         nextAfter: {type: integer, minimum: 0, maximum: 500}
         hasNext: {type: boolean}
+    AssignmentLocationSample:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude, accuracyMeters, sequence, sampledAt]
+      properties:
+        latitude: {type: number, minimum: -90, maximum: 90}
+        longitude: {type: number, minimum: -180, maximum: 180}
+        accuracyMeters: {type: number, exclusiveMinimum: 0, maximum: 1000}
+        sequence:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Entero JSON. Crece por asignación; puede saltar valores.
+        sampledAt:
+          type: string
+          format: date-time
+          description: Hora de la muestra con zona y precisión de milisegundos como máximo.
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$'
+    AssignmentLocation:
+      type: object
+      additionalProperties: false
+      required: [assignmentId, status, position, ageSeconds]
+      properties:
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+        status:
+          type: string
+          description: Actual hasta los 30 s; última conocida hasta los 10 min; no disponible si falta o caduca.
+        position:
+          oneOf:
+            - {$ref: '#/components/schemas/AssignmentLocationSample'}
+            - {type: 'null'}
+        ageSeconds:
+          type: [integer, 'null']
+          minimum: 0
+          description: Edad de la muestra en segundos enteros; null junto con position cuando no está disponible.
+      oneOf:
+        - properties:
+            status: {type: string, enum: [CURRENT, LAST_KNOWN]}
+            position: {$ref: '#/components/schemas/AssignmentLocationSample'}
+            ageSeconds: {type: integer}
+        - properties:
+            status: {const: UNAVAILABLE}
+            position: {type: 'null'}
+            ageSeconds: {type: 'null'}
     OrderNotice:
       type: object
       additionalProperties: false
