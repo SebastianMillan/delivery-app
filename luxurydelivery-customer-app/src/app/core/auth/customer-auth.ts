@@ -19,7 +19,7 @@ export const customerAuthInterceptor: HttpInterceptorFn = (request, next) => {
   const api = `${inject(API_BASE_URL)}/`;
   const path = request.url.slice(api.length);
   const protectedPath =
-    /^(?:cart|orders)(?:\/|$)|^v1\/(?:me|addresses|quotes|checkouts(?:\/[^/]+)?|orders\/[1-9]\d*\/delivery-pin)$/;
+    /^(?:cart|orders)(?:\/|$)|^v1\/(?:me|addresses|quotes|checkouts(?:\/[^/]+)?|orders\/[1-9]\d*\/delivery-pin|notifications)$/;
   if (!request.url.startsWith(api) || !protectedPath.test(path)) {
     return next(request);
   }
@@ -43,7 +43,12 @@ export const customerAuthInterceptor: HttpInterceptorFn = (request, next) => {
             return next(authenticate(renewedToken));
           }
           if (!session.profile()) {
-            void router.navigate(['/login'], { queryParams: { returnUrl: router.url } });
+            void router.navigate(['/login'], {
+              queryParams: {
+                returnUrl: router.url,
+                sessionExpired: path === 'v1/notifications' ? '1' : undefined,
+              },
+            });
           }
           return throwError(() => error);
         }),

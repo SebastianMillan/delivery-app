@@ -27,8 +27,7 @@ export interface OrderQuote {
   estimatedUntil: string;
 }
 
-type OrderState =
-  'PENDING' | 'IN_KITCHEN' | 'READY' | 'ON_DELIVERY' | 'DELIVERED' | 'CANCELLED' | 'NOT_DELIVERED';
+type OrderState = components['schemas']['OrderState'];
 
 export interface OrderSummary {
   id: number;
@@ -104,6 +103,14 @@ export class CustomerOrders {
 
   detail(id: string) {
     return this.http.get<OrderDetails>(`${this.url}/${id}`);
+  }
+
+  notices(page: number) {
+    return this.http.get<components['schemas']['OrderNoticePage']>(`${this.base}/v1/notifications`, {
+      params: { page },
+      cache: 'no-store',
+      timeout: 10000,
+    });
   }
 
   deliveryPin(id: string) {

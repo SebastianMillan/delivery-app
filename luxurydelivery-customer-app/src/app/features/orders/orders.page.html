@@ -156,6 +156,16 @@
         </section>
       }
 
+      @if (orderNoticesPath; as path) {
+        <a
+          class="my-4 grid min-h-11 gap-1 rounded-xl border border-line bg-panel p-4"
+          [routerLink]="['/', path]"
+        >
+          <strong class="text-gold">Avisos de pedidos <span aria-hidden="true">›</span></strong>
+          <span class="text-sm text-muted">Consulta los cambios de estado de tus pedidos.</span>
+        </a>
+      }
+
       <section aria-labelledby="my-orders-title">
         <h2 id="my-orders-title" class="mb-3 font-display text-2xl">Mis pedidos</h2>
         @if (list.isLoading()) {

@@ -1,0 +1,95 @@
+<ion-content role="presentation">
+  <main class="page-insets mx-auto max-w-xl">
+    <nav class="py-2" aria-label="Cuenta">
+      <a class="shop-link" routerLink="/perfil">‹ Mi perfil</a>
+    </nav>
+
+    <header class="my-3 flex flex-wrap items-center justify-between gap-2">
+      <h1 #heading tabindex="-1" class="font-display text-3xl">Avisos de pedidos</h1>
+      @if (!sessionExpired()) {
+        <button
+          type="button"
+          class="shop-link aria-disabled:opacity-50"
+          [attr.aria-disabled]="notices.isLoading()"
+          (click)="reload()"
+        >
+          Recargar avisos
+        </button>
+      }
+    </header>
+
+    @if (sessionExpired()) {
+      <p class="text-sm text-rose-300" role="alert">
+        Tu sesión ha caducado. Vuelve a iniciar sesión para consultar tus avisos.
+      </p>
+      <a class="shop-primary mt-3" routerLink="/login" [queryParams]="signInQuery()"
+        >Iniciar sesión</a
+      >
+    } @else if (notices.isLoading()) {
+      <p class="text-sm text-muted" role="status">Cargando avisos…</p>
+    } @else if (notices.error()) {
+      <p class="text-sm text-rose-300" role="alert">
+        {{
+          errorStatus() === 403
+            ? 'Tu cuenta no tiene acceso a los avisos de pedidos.'
+            : 'No se pudieron cargar tus avisos. Prueba a recargarlos.'
+        }}
+      </p>
+    } @else if (notices.hasValue()) {
+      @let result = notices.value();
+      @if (result.items.length) {
+        <ol class="grid gap-2" role="list">
+          @for (notice of result.items; track notice.eventId) {
+            <li>
+              <a
+                class="grid min-h-11 gap-1 rounded-xl border border-line bg-panel p-3"
+                [routerLink]="['/pedidos', notice.orderId]"
+              >
+                <strong class="text-gold">{{ stateLabel[notice.state] }}</strong>
+                <span class="text-sm"
+                  >Ver pedido #{{ notice.orderId }} <span aria-hidden="true">›</span></span
+                >
+                <time class="text-sm text-muted tabular-nums" [attr.datetime]="notice.occurredAt">
+                  {{ notice.occurredAt | date: 'd MMM y, HH:mm' }}
+                </time>
+              </a>
+            </li>
+          }
+        </ol>
+      } @else {
+        <p class="rounded-xl border border-line bg-panel p-4 text-muted" role="status">
+          {{
+            page() === 0
+              ? 'Aún no tienes avisos. Aquí verás los cambios de estado de tus pedidos.'
+              : 'No hay avisos en esta página.'
+          }}
+        </p>
+      }
+    }
+
+    @if (!sessionExpired() && (page() > 0 || (notices.hasValue() && notices.value().hasNext))) {
+      <nav
+        class="mt-3 flex flex-wrap items-center justify-between gap-2"
+        aria-label="Páginas de avisos"
+      >
+        <button
+          type="button"
+          class="shop-link disabled:opacity-50"
+          [disabled]="page() === 0 || notices.isLoading()"
+          (click)="changePage(-1)"
+        >
+          Anterior
+        </button>
+        <span class="text-sm text-muted" role="status">Página {{ page() + 1 }}</span>
+        <button
+          type="button"
+          class="shop-link disabled:opacity-50"
+          [disabled]="notices.isLoading() || !notices.hasValue() || !notices.value().hasNext"
+          (click)="changePage(1)"
+        >
+          Siguiente
+        </button>
+      </nav>
+    }
+  </main>
+</ion-content>

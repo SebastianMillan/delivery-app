@@ -77,6 +77,9 @@ export class OrdersPage {
   protected readonly id = computed(() => this.params().get('id'));
   protected readonly profile = this.session.profile;
   protected readonly deliveryPinEnabled = this.route.snapshot.data['deliveryPin'] === true;
+  protected readonly orderNoticesPath = this.route.snapshot.data['orderNoticesPath'] as
+    | string
+    | undefined;
   private readonly signedIn = computed(() => this.profile() !== null);
   private readonly accountRevision = computed(() =>
     this.profile()?.roles.includes('CLIENT') ? this.session.access.revision : null,

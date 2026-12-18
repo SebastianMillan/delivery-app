@@ -1,7 +1,7 @@
 import { Routes } from '@angular/router';
 import { customerGuard } from './core/auth/customer-auth';
 import { checkoutPreviewRoutes } from './features/checkout-preview/checkout-preview.routes';
-import { checkoutV1Route } from './features/checkout-v1/checkout-v1.route';
+import { checkoutV1Route, orderNoticesRoute } from './features/checkout-v1/checkout-v1.route';
 import { DiscoverPage } from './features/discover/discover/discover.page';
 
 export const routes: Routes = [
@@ -27,6 +27,7 @@ export const routes: Routes = [
     path: 'perfil',
     title: 'Mi perfil · Luxury Delivery',
     canActivate: [customerGuard],
+    data: { orderNoticesPath: orderNoticesRoute?.path },
     loadComponent: () => import('./features/orders/orders.page').then((page) => page.OrdersPage),
   },
   { path: 'pedidos', pathMatch: 'full', redirectTo: 'perfil' },
@@ -39,5 +40,6 @@ export const routes: Routes = [
   },
   ...checkoutPreviewRoutes,
   ...(checkoutV1Route ? [checkoutV1Route] : []),
+  ...(orderNoticesRoute ? [orderNoticesRoute] : []),
   { path: '**', redirectTo: '' },
 ];
