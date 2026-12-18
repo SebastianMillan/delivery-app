@@ -546,6 +546,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/session/order-updates/{restaurantId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Escuchar invalidaciones de pedidos de una sede en el panel
+         * @description Opt-in con postgres,events,order-updates. Ruta pública en el proxy del panel; Spring la sirve sin el prefijo /api. EventSource del mismo origen con la cookie web vigente. No admite parámetros de consulta. Al recibir orders-invalidated, releer por REST. Un cursor ausente o distinto del actual provoca una invalidación inicial; con el actual empieza con un comentario heartbeat. El servidor revalida sesión, cuenta y ámbito antes de cada envío.
+         */
+        get: operations["streamOrderUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2045,6 +2065,67 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    streamOrderUpdates: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Cursor opaco de SSE. EventSource lo reenvía al reconectar. No se reproduce un historial. */
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Flujo SSE con evento orders-invalidated, datos `{}` y cursor opaco, o comentarios heartbeat. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description ID de sede inválido o parámetros de consulta. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cookie de sesión web ausente, caducada o revocada, o cuenta deshabilitada. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Petición de otro origen o sin acceso de cocina, despacho o administración de la sede. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Límite de conexiones de la cuenta o de la réplica alcanzado. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Réplica cerrando conexiones. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

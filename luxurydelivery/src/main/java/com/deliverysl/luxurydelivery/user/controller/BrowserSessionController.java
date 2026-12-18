@@ -70,14 +70,7 @@ public class BrowserSessionController {
 
     @PostMapping("/refresh")
     public ResponseEntity<BrowserSession> refresh(@CookieValue(name = COOKIE, required = false) String token) {
-        RefreshToken session = sessions.findBrowserSession(token)
-                .filter(entry -> entry.getExpiryDate().isAfter(Instant.now()))
-                .filter(entry -> {
-                    User user = entry.getUser();
-                    return user.isEnabled() && user.isAccountNonLocked() && user.isAccountNonExpired()
-                            && user.isCredentialsNonExpired();
-                })
-                .orElseThrow(() -> new BadCredentialsException("Browser session expired"));
+        RefreshToken session = sessions.requireActiveBrowserSession(token);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response(session));
     }
 

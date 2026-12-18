@@ -8,6 +8,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +55,18 @@ public class RefreshTokenService {
 
     public Optional<RefreshToken> findBrowserSession(String token) {
         return isBrowserToken(token) ? findByToken(token) : Optional.empty();
+    }
+
+    @Transactional(readOnly = true)
+    public RefreshToken requireActiveBrowserSession(String token) {
+        return findBrowserSession(token)
+                .filter(session -> session.getExpiryDate().isAfter(Instant.now()))
+                .filter(session -> {
+                    User user = session.getUser();
+                    return user.isEnabled() && user.isAccountNonLocked() && user.isAccountNonExpired()
+                            && user.isCredentialsNonExpired();
+                })
+                .orElseThrow(() -> new BadCredentialsException("Browser session expired"));
     }
 
     public JwtUserResponse replaceWithJwt(User user) {

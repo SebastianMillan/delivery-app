@@ -744,8 +744,50 @@ paths:
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
+  /api/auth/session/order-updates/{restaurantId}:
+    get:
+      operationId: streamOrderUpdates
+      summary: Escuchar invalidaciones de pedidos de una sede en el panel
+      description: >
+        Opt-in con postgres,events,order-updates. Ruta pública en el proxy del panel;
+        Spring la sirve sin el prefijo /api. EventSource del mismo origen con la cookie web vigente.
+        No admite parámetros de consulta. Al recibir orders-invalidated, releer por REST.
+        Un cursor ausente o distinto del actual provoca una invalidación inicial; con el actual
+        empieza con un comentario heartbeat. El servidor revalida sesión, cuenta y ámbito antes de cada envío.
+      security: [{browserSessionCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/CatalogRestaurantId'}
+        - in: header
+          name: Last-Event-ID
+          schema: {type: string}
+          description: Cursor opaco de SSE. EventSource lo reenvía al reconectar. No se reproduce un historial.
+      responses:
+        '200':
+          description: Flujo SSE con evento orders-invalidated, datos `{}` y cursor opaco, o comentarios heartbeat.
+          headers:
+            Cache-Control:
+              required: true
+              schema: {const: no-store}
+          content:
+            text/event-stream:
+              schema: {type: string}
+        '400':
+          description: ID de sede inválido o parámetros de consulta.
+        '401':
+          description: Cookie de sesión web ausente, caducada o revocada, o cuenta deshabilitada.
+        '403':
+          description: Petición de otro origen o sin acceso de cocina, despacho o administración de la sede.
+        '429':
+          description: Límite de conexiones de la cuenta o de la réplica alcanzado.
+        '503':
+          description: Réplica cerrando conexiones.
 components:
   securitySchemes:
+    browserSessionCookie:
+      type: apiKey
+      in: cookie
+      name: luxury_session
+      description: Cookie web HttpOnly y SameSite=Strict, confinada a /api/auth/session en el proxy.
     webSession:
       type: apiKey
       in: cookie

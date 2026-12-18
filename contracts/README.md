@@ -31,6 +31,7 @@
 | DSP | Consultar encargo activo, leerlo por ID y operar recogida/entrega | `GET /api/v1/rider/assignment`, `GET /api/v1/assignments/{assignmentId}`, `POST /api/v1/assignments/{assignmentId}/actions` |
 | DSP | Ver PIN de recepción (solo el cliente propietario mientras va en ruta) | `GET /api/v1/orders/{orderId}/delivery-pin` |
 | MSG | [Consultar avisos de pedidos propios y activos](../luxurydelivery/msg-01.md) | `GET /api/v1/notifications` |
+| MSG | [Escuchar invalidaciones de pedidos de una sede con la sesión web](../luxurydelivery/msg-02.md) | `GET /api/auth/session/order-updates/{restaurantId}` |
 
 - Los IDs existentes (`userId`, `restaurantId`, `orderId`, `productId`) son cadenas decimales opacas. No se convierten en números en TypeScript. Las referencias nuevas (`addressId`, `quoteId`, `checkoutId`, `offerId`, `assignmentId`) y `cartRevision` son UUID. Los IDs de fixtures no identifican datos de un backend operativo.
 - Versiones y secuencias son enteros seguros en JavaScript; las fechas se intercambian en ISO 8601 con zona horaria. El dinero se expresa con moneda ISO 4217 y unidades menores enteras (`1090`, `EUR`).
@@ -109,6 +110,10 @@ Con el [perfil `delivery-proof`](../luxurydelivery/dispatch-02.md), el rider con
 ### Bandeja de avisos MSG-01
 
 Con el [perfil `postgres,notifications`](../luxurydelivery/msg-01.md), `GET /api/v1/notifications` usa el Bearer legado y exige el rol efectivo `CLIENT`. Las fixtures `order-notices-first-page` y `order-notices-last-page` muestran las dos páginas de los eventos del pedido `"201"`. `eventId` identifica el aviso del cliente aunque se vuelva a entregar el evento.
+
+### Invalidación operativa MSG-02
+
+El [stream opt-in](../luxurydelivery/msg-02.md) usa la cookie HttpOnly existente del panel. `orders-invalidated` devuelve únicamente `{}` y un `id` opaco (vacío si la sede aún no tiene cursor). Un cursor ausente o distinto del último invalida de nuevo; con el cursor actual solo se emite un comentario de heartbeat hasta el siguiente cambio. Releer la lista o el detalle por `/api/v1/orders` con los permisos y la autenticación REST existentes. Las fixtures `order-updates-*` contienen el primer frame de cada caso.
 
 ## Usar las fixtures en un doble
 

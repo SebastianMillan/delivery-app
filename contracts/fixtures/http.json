@@ -1,5 +1,44 @@
 [
   {
+    "name": "order-updates-initial",
+    "actor": "kitchen",
+    "operationId": "streamOrderUpdates",
+    "parameters": {"path": {"restaurantId": "101"}},
+    "response": {
+      "status": 200,
+      "headers": {"Content-Type": "text/event-stream", "Cache-Control": "no-store"},
+      "body": "retry:5000\nid:\nevent:orders-invalidated\ndata: {}\n\n"
+    }
+  },
+  {
+    "name": "order-updates-current-cursor",
+    "actor": "kitchen",
+    "operationId": "streamOrderUpdates",
+    "parameters": {
+      "path": {"restaurantId": "101"},
+      "header": {"Last-Event-ID": "00000000-0000-4000-8000-000000000203"}
+    },
+    "response": {
+      "status": 200,
+      "headers": {"Content-Type": "text/event-stream", "Cache-Control": "no-store"},
+      "body": "retry:5000\n:heartbeat\n\n"
+    }
+  },
+  {
+    "name": "order-updates-stale-cursor",
+    "actor": "kitchen",
+    "operationId": "streamOrderUpdates",
+    "parameters": {
+      "path": {"restaurantId": "101"},
+      "header": {"Last-Event-ID": "00000000-0000-4000-8000-000000000202"}
+    },
+    "response": {
+      "status": 200,
+      "headers": {"Content-Type": "text/event-stream", "Cache-Control": "no-store"},
+      "body": "retry:5000\nid:00000000-0000-4000-8000-000000000203\nevent:orders-invalidated\ndata: {}\n\n"
+    }
+  },
+  {
     "name": "order-notices-first-page",
     "actor": "client",
     "operationId": "listMyOrderNotices",

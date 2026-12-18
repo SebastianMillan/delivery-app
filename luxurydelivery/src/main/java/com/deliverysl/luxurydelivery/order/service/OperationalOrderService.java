@@ -8,6 +8,7 @@ import com.deliverysl.luxurydelivery.order.model.Order;
 import com.deliverysl.luxurydelivery.order.model.StateOrder;
 import com.deliverysl.luxurydelivery.order.repository.OrderRepository;
 import com.deliverysl.luxurydelivery.user.dto.AccessScope;
+import com.deliverysl.luxurydelivery.user.model.AccessPermission;
 import com.deliverysl.luxurydelivery.user.model.AccessRole;
 import com.deliverysl.luxurydelivery.user.model.User;
 import com.deliverysl.luxurydelivery.user.service.AccessScopeService;
@@ -76,6 +77,12 @@ public class OperationalOrderService {
         return response(order, view, scope);
     }
 
+    public boolean canReadUpdates(long actorId, long restaurantId) {
+        return access.resolve(actorId).memberships().stream()
+                .filter(membership -> membership.restaurantId() == restaurantId)
+                .anyMatch(membership -> canRead(membership, ORDERS_KITCHEN) || canRead(membership, DISPATCH_WRITE));
+    }
+
     private List<Long> visibleRestaurants(AccessScope scope, View view) {
         var requiredPermission = switch (view) {
             case KITCHEN -> ORDERS_KITCHEN;
@@ -83,8 +90,7 @@ public class OperationalOrderService {
             default -> throw new AccessDeniedException("Vista operativa no disponible.");
         };
         var restaurants = scope.memberships().stream()
-                .filter(membership -> membership.restaurantId() != DefaultsIds.DEFAULT_RESTAURANT_ID)
-                .filter(membership -> membership.permissions().contains(requiredPermission) || isRestaurantReader(membership))
+                .filter(membership -> canRead(membership, requiredPermission))
                 .map(AccessScope.Membership::restaurantId)
                 .toList();
         if (restaurants.isEmpty()) {
@@ -93,8 +99,11 @@ public class OperationalOrderService {
         return restaurants;
     }
 
-    private boolean isRestaurantReader(AccessScope.Membership membership) {
-        return membership.roles().contains(AccessRole.RESTAURANT_ADMIN) && membership.permissions().contains(ORDERS_READ);
+    private boolean canRead(AccessScope.Membership membership, AccessPermission permission) {
+        var permissions = membership.permissions();
+        return membership.restaurantId() != DefaultsIds.DEFAULT_RESTAURANT_ID
+                && (permissions.contains(permission)
+                || (membership.roles().contains(AccessRole.RESTAURANT_ADMIN) && permissions.contains(ORDERS_READ)));
     }
 
     private void fetchKitchenLines(View view, List<Order> page) {

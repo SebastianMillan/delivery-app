@@ -44,6 +44,12 @@ class BrowserSessionTests {
     private JsonMapper json;
 
     @Test
+    void doesNotExposeOrderUpdatesByDefault() throws Exception {
+        mvc.perform(get(SESSION + "/order-updates/101").header("Sec-Fetch-Site", "same-origin"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void startsRestoresAndRevokesAdministratorSession() throws Exception {
         var login = mvc.perform(post(SESSION + "/login")
                         .header(HttpHeaders.ORIGIN, FRONTEND)
