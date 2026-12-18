@@ -827,6 +827,122 @@
     }
   },
   {
+    "name": "client-chat-assignment",
+    "actor": "client",
+    "operationId": "getOrderChatAssignment",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"assignmentId": "00000000-0000-4000-8000-000000000009"}
+    }
+  },
+  {
+    "name": "client-chat-send",
+    "actor": "client",
+    "operationId": "sendAssignmentMessage",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"clientMessageId": "00000000-0000-4000-8000-000000000021", "text": "El timbre no funciona."},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "messageId": "00000000-0000-4000-8000-000000000022",
+        "clientMessageId": "00000000-0000-4000-8000-000000000021",
+        "sequence": 1,
+        "sender": "CLIENT",
+        "text": "El timbre no funciona.",
+        "createdAt": "2030-01-15T12:35:00Z"
+      }
+    }
+  },
+  {
+    "name": "client-chat-retry",
+    "actor": "client",
+    "operationId": "sendAssignmentMessage",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"clientMessageId": "00000000-0000-4000-8000-000000000021", "text": "El timbre no funciona."},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "messageId": "00000000-0000-4000-8000-000000000022",
+        "clientMessageId": "00000000-0000-4000-8000-000000000021",
+        "sequence": 1,
+        "sender": "CLIENT",
+        "text": "El timbre no funciona.",
+        "createdAt": "2030-01-15T12:35:00Z"
+      }
+    }
+  },
+  {
+    "name": "client-chat-key-conflict",
+    "actor": "client",
+    "operationId": "sendAssignmentMessage",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "body": {"clientMessageId": "00000000-0000-4000-8000-000000000021", "text": "Otro mensaje."},
+    "response": {
+      "status": 409,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"type": "urn:luxury:problem:messaging.client-message-id-reused", "title": "Conflict", "status": 409, "code": "messaging.client-message-id-reused", "traceId": "00000000000000000000000000000009"}
+    }
+  },
+  {
+    "name": "rider-chat-history",
+    "actor": "rider",
+    "operationId": "listAssignmentMessages",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}, "query": {"after": 0, "limit": 1}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {
+        "items": [{
+          "messageId": "00000000-0000-4000-8000-000000000022",
+          "clientMessageId": "00000000-0000-4000-8000-000000000021",
+          "sequence": 1,
+          "sender": "CLIENT",
+          "text": "El timbre no funciona.",
+          "createdAt": "2030-01-15T12:35:00Z"
+        }],
+        "nextAfter": 1,
+        "hasNext": false
+      }
+    }
+  },
+  {
+    "name": "rider-chat-closed",
+    "actor": "rider",
+    "operationId": "listAssignmentMessages",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000009"}},
+    "response": {
+      "status": 404,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"type": "urn:luxury:problem:messaging.not-found", "title": "Not Found", "status": 404, "code": "messaging.not-found", "traceId": "00000000000000000000000000000008"}
+    }
+  },
+  {
+    "name": "client-chat-reassigned",
+    "actor": "client",
+    "operationId": "getOrderChatAssignment",
+    "parameters": {"path": {"orderId": "201"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"assignmentId": "00000000-0000-4000-8000-000000000023"}
+    }
+  },
+  {
+    "name": "rider-chat-new-thread",
+    "actor": "rider",
+    "operationId": "listAssignmentMessages",
+    "parameters": {"path": {"assignmentId": "00000000-0000-4000-8000-000000000023"}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"items": [], "nextAfter": 0, "hasNext": false}
+    }
+  },
+  {
     "name": "rider-offer-lost",
     "actor": "secondRider",
     "operationId": "actOnOffer",

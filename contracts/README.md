@@ -30,6 +30,8 @@
 | DSP | Disponibilidad, ofertas propias y respuesta a la oferta | `PUT /api/v1/rider/availability`, `GET /api/v1/rider/offers`, `POST /api/v1/rider/offers/{offerId}/actions` |
 | DSP | Consultar encargo activo, leerlo por ID y operar recogida/entrega | `GET /api/v1/rider/assignment`, `GET /api/v1/assignments/{assignmentId}`, `POST /api/v1/assignments/{assignmentId}/actions` |
 | DSP | Ver PIN de recepción (solo el cliente propietario mientras va en ruta) | `GET /api/v1/orders/{orderId}/delivery-pin` |
+| MSG | Encontrar el chat vigente de un pedido propio | `GET /api/v1/orders/{orderId}/chat-assignment` |
+| MSG | Leer y enviar texto entre cliente titular y rider vigente | `GET` y `POST /api/v1/assignments/{assignmentId}/messages` |
 | MSG | [Consultar avisos de pedidos propios y activos](../luxurydelivery/msg-01.md) | `GET /api/v1/notifications` |
 | MSG | [Escuchar invalidaciones de pedidos de una sede con la sesión web](../luxurydelivery/msg-02.md) | `GET /api/auth/session/order-updates/{restaurantId}` |
 
@@ -129,6 +131,14 @@ const { actor, request, response } = getExchange('kitchen-queue');
 ```
 
 Selecciona el intercambio por fase: el mismo método y URL puede devolver otro resultado más adelante. `getExchange('me-kitchen')` y los demás nombres `me-<actor>` reproducen `/me`; `no-session` devuelve `401` sin actor. Las horas son fijas (15 de enero de 2030); usa un reloj simulado si calculas vencimientos. El `paymentUrl` apunta a un dominio reservado y el PIN es ficticio. Los intercambios no incluyen credenciales ni simulan escrituras, Stripe, Kafka o autenticación.
+
+### Chat por asignación MSG-03
+
+Activa `postgres,dispatch,assignment-chat` para usar el Bearer legado. El cliente titular obtiene el `assignmentId` vigente con `getOrderChatAssignment`; el rider lo obtiene al aceptar la oferta o consultar su encargo con el perfil `delivery-proof`. Un pedido cerrado, sin asignación o fuera del ámbito, y un hilo revocado devuelven `404`. Una nueva asignación empieza vacía, incluso si vuelve el mismo rider. Las respuestas privadas usan `Cache-Control: no-store`.
+
+El envío admite hasta 1.000 caracteres Unicode y 16 KiB de JSON, sin texto vacío, controles (salvo tabulación y saltos de línea) ni otros campos. Genera un `clientMessageId` UUID por envío y reutilízalo con el mismo texto exacto ante un resultado incierto. El límite es de 500 mensajes nuevos por hilo. Para leer, arranca en `after=0`: `limit` admite 1–100 entradas, por defecto 20. Conserva `nextAfter` para continuar o consultar mensajes posteriores y vuelve a `0` al cambiar de asignación. `message.created` incluye solo `messageId` en el payload de Kafka. Las fixtures `client-chat-*` y `rider-chat-*` muestran el envío, el reintento, el cierre y un hilo nuevo tras reasignar.
+
+Flyway aplica V115 después de V110 de MSG-02. Para probar con PostgreSQL/PostGIS, desde `luxurydelivery/` ejecuta `./mvnw -Dmsg03.postgres.tests=true -Dtest=PostgresAssignmentChatTests test` con `DB_URL`, `DB_USER` y `DB_PASSWORD` de una base de pruebas. Si defines `EVT01_KAFKA_HOME`, también se prueba con Kafka real.
 
 ## Generar, validar y comparar
 

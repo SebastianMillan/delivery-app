@@ -722,6 +722,93 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/orders/{orderId}/chat-assignment:
+    parameters:
+      - {$ref: '#/components/parameters/OrderId'}
+    get:
+      operationId: getOrderChatAssignment
+      summary: Consultar el identificador de chat vigente de un pedido propio
+      description: Solo el cliente titular. Un pedido cerrado o sin asignación vigente devuelve 404.
+      security: [{legacyBearer: []}]
+      responses:
+        '200':
+          description: Identificador que se usa para consultar y escribir mensajes.
+          headers: &chatPrivateHeaders
+            Cache-Control:
+              required: true
+              schema: {const: no-store}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ChatAssignment'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /api/v1/assignments/{assignmentId}/messages:
+    parameters:
+      - {$ref: '#/components/parameters/AssignmentId'}
+    get:
+      operationId: listAssignmentMessages
+      summary: Consultar el historial de la asignación vigente
+      description: >
+        Solo el cliente titular y el rider vigente. Orden ascendente por secuencia; el cursor es exclusivo.
+        Usar nextAfter de la respuesta en la siguiente petición al mismo hilo. Conservarlo al llegar al final
+        para recuperar mensajes posteriores. La reasignación abre un hilo vacío con su propio cursor.
+      security: [{legacyBearer: []}]
+      parameters:
+        - in: query
+          name: after
+          schema: {type: integer, minimum: 0, maximum: 500, default: 0}
+        - in: query
+          name: limit
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Mensajes del hilo; la página puede estar vacía.
+          headers: *chatPrivateHeaders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssignmentMessagePage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+    post:
+      operationId: sendAssignmentMessage
+      summary: Enviar texto al chat de la asignación vigente
+      description: >
+        Solo el cliente titular y el rider vigente. Repetir el mismo clientMessageId y texto con el mismo actor
+        en el mismo hilo recupera el mensaje original. Otro texto con esa clave devuelve 409
+        (messaging.client-message-id-reused). El hilo admite hasta 500 mensajes nuevos
+        (después devuelve 409 messaging.thread-full). El cuerpo JSON admite hasta 16 KiB.
+      security: [{legacyBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SendAssignmentMessage'}
+      responses:
+        '200':
+          description: Mensaje persistido o recuperado por reintento.
+          headers: *chatPrivateHeaders
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AssignmentMessage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Cuerpo mayor que el límite admitido.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '415':
+          description: El tipo de contenido debe ser application/json.
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /api/v1/notifications:
     get:
       operationId: listMyOrderNotices
@@ -1345,6 +1432,46 @@ components:
     OrderState:
       type: string
       enum: [PENDING, IN_KITCHEN, READY, ON_DELIVERY, DELIVERED, CANCELLED, NOT_DELIVERED]
+    ChatAssignment:
+      type: object
+      additionalProperties: false
+      required: [assignmentId]
+      properties:
+        assignmentId: {$ref: '#/components/schemas/Uuid'}
+    SendAssignmentMessage:
+      type: object
+      additionalProperties: false
+      required: [clientMessageId, text]
+      properties:
+        clientMessageId: {$ref: '#/components/schemas/Uuid'}
+        text: &chatText
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '^(?=[\s\S]*\S)[^\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]+$'
+          description: Texto plano exacto, con al menos un carácter que no sea espacio. Admite tabulación, CR y LF.
+    AssignmentMessage:
+      type: object
+      additionalProperties: false
+      required: [messageId, clientMessageId, sequence, sender, text, createdAt]
+      properties:
+        messageId: {$ref: '#/components/schemas/Uuid'}
+        clientMessageId: {$ref: '#/components/schemas/Uuid'}
+        sequence: {type: integer, minimum: 1, maximum: 500}
+        sender: {type: string, enum: [CLIENT, RIDER]}
+        text: *chatText
+        createdAt: {$ref: '#/components/schemas/Timestamp'}
+    AssignmentMessagePage:
+      type: object
+      additionalProperties: false
+      required: [items, nextAfter, hasNext]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/AssignmentMessage'}
+        nextAfter: {type: integer, minimum: 0, maximum: 500}
+        hasNext: {type: boolean}
     OrderNotice:
       type: object
       additionalProperties: false

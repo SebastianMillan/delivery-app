@@ -526,6 +526,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{orderId}/chat-assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar el identificador de chat vigente de un pedido propio
+         * @description Solo el cliente titular. Un pedido cerrado o sin asignación vigente devuelve 404.
+         */
+        get: operations["getOrderChatAssignment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignmentId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar el historial de la asignación vigente
+         * @description Solo el cliente titular y el rider vigente. Orden ascendente por secuencia; el cursor es exclusivo. Usar nextAfter de la respuesta en la siguiente petición al mismo hilo. Conservarlo al llegar al final para recuperar mensajes posteriores. La reasignación abre un hilo vacío con su propio cursor.
+         */
+        get: operations["listAssignmentMessages"];
+        put?: never;
+        /**
+         * Enviar texto al chat de la asignación vigente
+         * @description Solo el cliente titular y el rider vigente. Repetir el mismo clientMessageId y texto con el mismo actor en el mismo hilo recupera el mensaje original. Otro texto con esa clave devuelve 409 (messaging.client-message-id-reused). El hilo admite hasta 500 mensajes nuevos (después devuelve 409 messaging.thread-full). El cuerpo JSON admite hasta 16 KiB.
+         */
+        post: operations["sendAssignmentMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications": {
         parameters: {
             query?: never;
@@ -882,6 +930,29 @@ export interface components {
         });
         /** @enum {string} */
         OrderState: "PENDING" | "IN_KITCHEN" | "READY" | "ON_DELIVERY" | "DELIVERED" | "CANCELLED" | "NOT_DELIVERED";
+        ChatAssignment: {
+            assignmentId: components["schemas"]["Uuid"];
+        };
+        SendAssignmentMessage: {
+            clientMessageId: components["schemas"]["Uuid"];
+            /** @description Texto plano exacto, con al menos un carácter que no sea espacio. Admite tabulación, CR y LF. */
+            text: string;
+        };
+        AssignmentMessage: {
+            messageId: components["schemas"]["Uuid"];
+            clientMessageId: components["schemas"]["Uuid"];
+            sequence: number;
+            /** @enum {string} */
+            sender: "CLIENT" | "RIDER";
+            /** @description Texto plano exacto, con al menos un carácter que no sea espacio. Admite tabulación, CR y LF. */
+            text: string;
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        AssignmentMessagePage: {
+            items: components["schemas"]["AssignmentMessage"][];
+            nextAfter: number;
+            hasNext: boolean;
+        };
         OrderNotice: {
             eventId: components["schemas"]["Uuid"];
             orderId: components["schemas"]["ExistingId"];
@@ -2038,6 +2109,113 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getOrderChatAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: components["parameters"]["OrderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Identificador que se usa para consultar y escribir mensajes. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatAssignment"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAssignmentMessages: {
+        parameters: {
+            query?: {
+                after?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Mensajes del hilo; la página puede estar vacía. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentMessagePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendAssignmentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAssignmentMessage"];
+            };
+        };
+        responses: {
+            /** @description Mensaje persistido o recuperado por reintento. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentMessage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            /** @description Cuerpo mayor que el límite admitido. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description El tipo de contenido debe ser application/json. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     listMyOrderNotices: {

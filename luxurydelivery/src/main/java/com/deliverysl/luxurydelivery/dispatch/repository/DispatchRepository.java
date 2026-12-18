@@ -207,6 +207,10 @@ public class DispatchRepository {
         return assignment("f.order_id = :owner AND f.released_at IS NULL", Map.of("owner", orderId));
     }
 
+    public Optional<Assignment> activeAssignmentById(UUID id) {
+        return assignment("f.assignment_id = :id AND f.released_at IS NULL", Map.of("id", id));
+    }
+
     private Optional<Assignment> assignment(String scope, Map<String, ?> parameters) {
         return jdbc.sql("""
                 SELECT f.assignment_id, f.order_id, f.rider_id, f.restaurant_id, f.released_at IS NULL AS active

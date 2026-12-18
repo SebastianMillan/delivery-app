@@ -79,7 +79,7 @@
       "aggregateVersion": 4,
       "eventSequence": 6,
       "occurredAt": "2030-01-15T12:35:00Z",
-      "correlationId": "00000000-0000-4000-8000-000000000021",
+      "correlationId": "00000000-0000-4000-8000-000000000022",
       "payload": {"messageId": "00000000-0000-4000-8000-000000000022"}
     }
   },

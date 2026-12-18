@@ -150,6 +150,28 @@ test('la bandeja del cliente solo proyecta los estados públicos y mantiene su i
   assert.deepEqual([...first.response.body.items, ...last.response.body.items], expected);
 });
 
+test('el chat usa la asignación vigente, conserva el reintento y solo publica su referencia', () => {
+  const { assignmentId } = getExchange('rider-accept').response.body;
+  assert.deepEqual(getExchange('client-chat-assignment').response.body, { assignmentId });
+  const send = getExchange('client-chat-send');
+  assert.deepEqual(getExchange('client-chat-retry'), send);
+  assert.equal(getExchange('client-chat-key-conflict').response.status, 409);
+  const history = getExchange('rider-chat-history');
+  assert.match(history.request.url, new RegExp(`/assignments/${assignmentId}/messages\\?`));
+  assert.deepEqual(history.response.body.items, [send.response.body]);
+  assert.equal(history.response.body.nextAfter, send.response.body.sequence);
+  assert.equal(getExchange('rider-chat-closed').response.status, 404);
+  const replacement = getExchange('client-chat-reassigned');
+  assert.notEqual(replacement.response.body.assignmentId, assignmentId);
+  assert.deepEqual(getExchange('rider-chat-new-thread').response.body, { items: [], nextAfter: 0, hasNext: false });
+  const event = events.find(({ value }) => value.eventType === 'message.created').value;
+  assert.deepEqual(event.payload, { messageId: send.response.body.messageId });
+  assert.equal(event.occurredAt, send.response.body.createdAt);
+  for (const id of ['getOrderChatAssignment', 'listAssignmentMessages', 'sendAssignmentMessage']) {
+    assert.deepEqual(operations.get(id).operation.security, [{ legacyBearer: [] }]);
+  }
+});
+
 test('el catálogo conserva la exploración por CP y admite consultas por dirección propia', () => {
   for (const operationId of ['listPublicRestaurants', 'getPublicMenu']) {
     const route = operations.get(operationId);
