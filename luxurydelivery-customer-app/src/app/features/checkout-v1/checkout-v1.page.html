@@ -23,10 +23,11 @@
       </div>
 
       @if (savedAttempt(); as saved) {
+        @let attempt = checkout();
         <section class="grid gap-4 rounded-2xl border border-line bg-panel p-4 sm:p-6">
           <h2 #stepHeading tabindex="-1" class="font-display text-2xl">Estado del intento</h2>
           <div class="grid gap-2" role="status" aria-atomic="true">
-            @if (checkout(); as attempt) {
+            @if (attempt) {
               @switch (attempt.status) {
                 @case ('PENDING_PAYMENT') {
                   <p class="font-semibold text-gold">Pago pendiente de verificación</p>
@@ -61,6 +62,11 @@
               <p>El inicio está sin verificar. Puedes recuperarlo con la misma solicitud.</p>
             }
           </div>
+          @if (attempt?.status === 'COMPLETED') {
+            <a class="shop-link justify-center" [routerLink]="['/pedidos', attempt.orderId]">
+              Ver pedido
+            </a>
+          }
           @if ('checkoutId' in saved) {
             <p class="wrap-anywhere text-sm text-muted">Intento: {{ saved.checkoutId }}</p>
           }

@@ -197,11 +197,13 @@ describe('checkout v1 por HTTP', () => {
       await render();
       expect(page.textContent).toContain('Pago pendiente de verificación');
       expect(page.textContent).not.toContain('Pedido #');
+      expect(page.querySelector('a[href="/pedidos/201"]')).toBeNull();
 
       button('Consultar estado').click();
       request('GET', attemptUrl).flush(body<Checkout>('checkout-paid'));
       await render();
       expect(page.textContent).toContain('Pedido #201 confirmado');
+      expect(page.querySelector('a[href="/pedidos/201"]')?.textContent?.trim()).toBe('Ver pedido');
       http.expectNone({ method: 'POST', url: `${api}/checkouts` });
     } finally {
       history.replaceState(null, '', '/');

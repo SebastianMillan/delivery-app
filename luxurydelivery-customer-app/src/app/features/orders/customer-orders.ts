@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
+import type { components } from '../../../../../contracts/generated/api-v1';
 import { API_BASE_URL } from '../../core/config/api-base-url';
 
 export interface DeliveryAddress {
@@ -82,7 +83,8 @@ export function orderError(error: unknown, fallback: string): string {
 @Injectable({ providedIn: 'root' })
 export class CustomerOrders {
   private readonly http = inject(HttpClient);
-  private readonly url = `${inject(API_BASE_URL)}/orders`;
+  private readonly base = inject(API_BASE_URL);
+  private readonly url = `${this.base}/orders`;
 
   quote(cart: OrderCart) {
     return this.http.post<OrderQuote>(`${this.url}/quote`, cart);
@@ -102,5 +104,12 @@ export class CustomerOrders {
 
   detail(id: string) {
     return this.http.get<OrderDetails>(`${this.url}/${id}`);
+  }
+
+  deliveryPin(id: string) {
+    return this.http.get<components['schemas']['DeliveryPin']>(
+      `${this.base}/v1/orders/${encodeURIComponent(id)}/delivery-pin`,
+      { cache: 'no-store', timeout: 10000 },
+    );
   }
 }

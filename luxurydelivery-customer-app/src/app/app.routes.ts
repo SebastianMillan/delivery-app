@@ -34,6 +34,7 @@ export const routes: Routes = [
     path: 'pedidos/:id',
     title: 'Detalle del pedido · Luxury Delivery',
     canActivate: [customerGuard],
+    data: { deliveryPin: checkoutV1Route !== null },
     loadComponent: () => import('./features/orders/orders.page').then((page) => page.OrdersPage),
   },
   ...checkoutPreviewRoutes,

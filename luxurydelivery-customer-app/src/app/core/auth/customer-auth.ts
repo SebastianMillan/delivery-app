@@ -19,7 +19,7 @@ export const customerAuthInterceptor: HttpInterceptorFn = (request, next) => {
   const api = `${inject(API_BASE_URL)}/`;
   const path = request.url.slice(api.length);
   const protectedPath =
-    /^(?:cart|orders)(?:\/|$)|^v1\/(?:me|addresses|quotes|checkouts(?:\/[^/]+)?)$/;
+    /^(?:cart|orders)(?:\/|$)|^v1\/(?:me|addresses|quotes|checkouts(?:\/[^/]+)?|orders\/[1-9]\d*\/delivery-pin)$/;
   if (!request.url.startsWith(api) || !protectedPath.test(path)) {
     return next(request);
   }

@@ -19,7 +19,7 @@
           Actualizar estado
         </button>
       </header>
-      @if (detail.isLoading()) {
+      @if (detail.isLoading() && (!deliveryPinEnabled || !order)) {
         <p class="mb-2 text-sm text-muted" role="status">Consultando estado…</p>
       }
       @if (order) {
@@ -62,6 +62,56 @@
             <app-order-progress [order]="order" />
           }
         </section>
+        @if (deliveryPinEnabled) {
+          @let result = pinOpen() && deliveryPin.hasValue() ? deliveryPin.value() : undefined;
+          <section class="my-4 grid gap-2 rounded-2xl border border-line bg-panel p-4">
+            <h2 class="font-display text-xl">PIN de recepción</h2>
+            <div role="status" class="text-sm text-muted">
+              @if (!isInProgress(order.stateOrder)) {
+                <p>El PIN no está disponible para este pedido.</p>
+              } @else if (order.stateOrder !== 'ON_DELIVERY') {
+                <p>Pendiente: podrás consultar el PIN cuando tu pedido esté en reparto.</p>
+              } @else if (pinOpen()) {
+                @switch (result?.status) {
+                  @case ('ready') {
+                    <p>Díselo al repartidor solo cuando recibas el pedido.</p>
+                  }
+                  @case ('expired') {
+                    <p>El PIN ha caducado.</p>
+                  }
+                  @case ('unavailable') {
+                    <p>El PIN no está disponible. Puedes volver a consultarlo.</p>
+                  }
+                  @default {
+                    <p>Consultando el PIN…</p>
+                  }
+                }
+              } @else {
+                <p>Consulta el PIN cuando vayas a recibir el pedido.</p>
+              }
+            </div>
+            @if (order.stateOrder === 'ON_DELIVERY') {
+              @if (result?.status === 'ready') {
+                <p class="text-3xl font-semibold tracking-widest text-gold tabular-nums">
+                  {{ result.pin }}
+                </p>
+                <p class="text-sm text-muted">
+                  Válido hasta las {{ result.expiresAt | date: 'mediumTime' }}.
+                </p>
+              }
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="shop-link" (click)="togglePin()">
+                  {{ pinOpen() ? 'Ocultar PIN' : 'Ver PIN' }}
+                </button>
+                @if (result?.status === 'unavailable') {
+                  <button type="button" class="shop-link" (click)="deliveryPin.reload()">
+                    Volver a consultar
+                  </button>
+                }
+              </div>
+            }
+          </section>
+        }
       } @else if (detail.error() || detail.status() === 'idle') {
         <p class="text-sm text-rose-300" role="alert">
           {{ detail.status() === 'idle' ? 'El número de pedido no es válido.' : detailError() }}
