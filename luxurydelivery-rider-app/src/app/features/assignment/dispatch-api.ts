@@ -1,13 +1,19 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type { components } from '../../../../../contracts/generated/api-v1';
+import type { components, operations } from '../../../../../contracts/generated/api-v1';
 import { DemoRiderSession } from '../../core/auth/demo-rider-session';
 import { API_BASE_URL } from '../../core/config/api-base-url';
 import type { AssignmentActionRequest } from './rider-assignment';
 
 type Schemas = components['schemas'];
 type OfferActionRequest = Schemas['OfferActionRequest'];
+type ListMessages = operations['listAssignmentMessages'];
+type SendMessage = operations['sendAssignmentMessage'];
+
+export function responseUncertain(status: number): boolean {
+  return status === 0 || status === 408 || status >= 500 || (status >= 200 && status < 300);
+}
 
 @Injectable()
 export class DispatchApi {
@@ -78,6 +84,27 @@ export class DispatchApi {
   advanceAssignment(assignmentId: string, request: AssignmentActionRequest) {
     return this.http.post<Schemas['Assignment']>(
       `${this.assignmentUrl(assignmentId)}/actions`,
+      request,
+      this.options(),
+    );
+  }
+
+  messages(
+    assignmentId: ListMessages['parameters']['path']['assignmentId'],
+    params: NonNullable<ListMessages['parameters']['query']>,
+  ) {
+    return this.http.get<ListMessages['responses'][200]['content']['application/json']>(
+      `${this.assignmentUrl(assignmentId)}/messages`,
+      { ...this.options(), params, cache: 'no-store' },
+    );
+  }
+
+  sendMessage(
+    assignmentId: SendMessage['parameters']['path']['assignmentId'],
+    request: SendMessage['requestBody']['content']['application/json'],
+  ) {
+    return this.http.post<SendMessage['responses'][200]['content']['application/json']>(
+      `${this.assignmentUrl(assignmentId)}/messages`,
       request,
       this.options(),
     );

@@ -11,6 +11,7 @@ import { routes } from '../../app.routes.dispatch';
 import { DemoRiderSession } from '../../core/auth/demo-rider-session';
 
 type Assignment = components['schemas']['Assignment'];
+type Message = components['schemas']['AssignmentMessage'];
 type Offer = components['schemas']['Offer'];
 type Me = components['schemas']['Me'];
 
@@ -25,6 +26,7 @@ const OWN_ID = '00000000-0000-4000-8000-000000000007';
 const ASSIGNMENT_ID = '00000000-0000-4000-8000-000000000009';
 const DETAIL = `/api/v1/assignments/${ASSIGNMENT_ID}`;
 const ASSIGNMENT_ACTIONS = `${DETAIL}/actions`;
+const MESSAGES = `${DETAIL}/messages`;
 const TEST_PIN = '048173';
 
 describe('Ofertas de despacho local', () => {
@@ -97,6 +99,22 @@ describe('Ofertas de despacho local', () => {
     return assignment({ version: 2, orderState: 'DELIVERED', status: 'COMPLETED' });
   }
 
+  function message(sequence: number, overrides: Partial<Message> = {}): Message {
+    return {
+      messageId: crypto.randomUUID(),
+      clientMessageId: crypto.randomUUID(),
+      sequence,
+      sender: 'CLIENT',
+      text: 'Mensaje de prueba',
+      createdAt: '2026-12-18T10:30:00Z',
+      ...overrides,
+    };
+  }
+
+  function messagePage(request: TestRequest, items: Message[] = [], hasNext = false): void {
+    request.flush({ items, nextAfter: items.at(-1)?.sequence ?? 0, hasNext });
+  }
+
   function me(overrides: Partial<Me> = {}): Me {
     return {
       userId: RIDER,
@@ -108,7 +126,9 @@ describe('Ofertas de despacho local', () => {
   }
 
   function submit(value: string, selector = 'form input'): void {
-    const input = harness.routeNativeElement!.querySelector<HTMLInputElement>(selector)!;
+    const input = harness.routeNativeElement!.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      selector,
+    )!;
     input.value = value;
     input.dispatchEvent(new Event('input'));
     input.form!.requestSubmit();
@@ -192,6 +212,7 @@ describe('Ofertas de despacho local', () => {
     );
     await harness.fixture.whenStable();
     expect(text()).toContain(`Rider ${RIDER}`);
+    expect(text()).not.toContain('Abrir chat');
     expect(text()).toContain('Pedido 201');
     expect(text()).not.toMatch(/Pedido 20[234]|PIN|Recoger/);
     expect(text()).toContain('Aceptar pedido 201');
@@ -528,6 +549,203 @@ describe('Ofertas de despacho local', () => {
     expect(text()).toContain('Este encargo ya no está disponible');
     expect(text()).toContain('Aceptar pedido 201');
     expect(text()).not.toMatch(/Destino sintético|PIN del cliente/);
+  });
+
+  it('pagina en orden y confirma un reenvío exacto sin duplicarlo ni saltarse mensajes', async () => {
+    page(await connect(TOKEN, me(), assignment()));
+    await harness.fixture.whenStable();
+    http.expectNone((request) => request.url === MESSAGES);
+
+    click('Abrir chat');
+    const html = '<strong>Texto literal</strong>';
+    const initial = await getRequest(MESSAGES);
+    expect(initial.request.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(initial.request.params.get('after')).toBe('0');
+    expect(initial.request.cache).toBe('no-store');
+    messagePage(initial, [message(1, { text: html })], true);
+    await harness.fixture.whenStable();
+    expect(text()).toContain(html);
+    expect(harness.routeNativeElement!.querySelector('.message-text strong')).toBeNull();
+
+    submit('   ', '#dispatch-message');
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Escribe un mensaje.');
+    http.expectNone((request) => request.method === 'POST');
+
+    const body = '  Mensaje exacto\ncon emoji 🚲  ';
+    submit(body, '#dispatch-message');
+    const first = await getRequest(MESSAGES, 'POST');
+    const original = first.request.serializeBody();
+    expect(first.request.body).toEqual({ text: body, clientMessageId: expect.any(String) });
+    expect(first.request.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
+    expect(first.request.params.keys()).toEqual([]);
+    first.error(new ProgressEvent('error'));
+    await harness.fixture.whenStable();
+    expect(text()).toContain('No se pudo confirmar el envío');
+    expect(harness.routeNativeElement!.querySelector('.own-message')).toBeNull();
+    expect(
+      harness.routeNativeElement!.querySelector<HTMLTextAreaElement>('#dispatch-message')?.readOnly,
+    ).toBe(true);
+
+    click('Actualizar encargo');
+    (await getRequest(DETAIL)).flush(assignment({ orderState: 'READY' }));
+    await harness.fixture.whenStable();
+    click('Reintentar envío');
+    const retry = await getRequest(MESSAGES, 'POST');
+    expect(retry.request.serializeBody()).toEqual(original);
+    const receipt = message(3, { ...first.request.body, sender: 'RIDER' });
+    retry.flush(receipt);
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Envío confirmado.');
+    expect(text()).not.toContain('Reintentar envío');
+
+    click('Cargar más mensajes');
+    const next = await getRequest(MESSAGES);
+    expect(next.request.params.get('after')).toBe('1');
+    messagePage(next, [message(2, { text: 'Respuesta del cliente' }), receipt]);
+    await harness.fixture.whenStable();
+    const rendered = harness.routeNativeElement!.querySelectorAll('.message-text');
+    expect([...rendered].map((item) => item.textContent)).toEqual([
+      html,
+      'Respuesta del cliente',
+      body,
+    ]);
+
+    click('Actualizar mensajes');
+    const refresh = await getRequest(MESSAGES);
+    expect(refresh.request.params.get('after')).toBe('3');
+    refresh.flush({ items: [], nextAfter: 3, hasNext: false });
+    await harness.fixture.whenStable();
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+    expect(TestBed.inject(Router).url).toBe('/turno');
+  });
+
+  it('recupera un envío incierto si el servidor ya lo muestra como enviado por el rider', async () => {
+    page(await connect(TOKEN, me(), assignment()));
+    await harness.fixture.whenStable();
+    click('Abrir chat');
+    messagePage(await getRequest(MESSAGES));
+    await harness.fixture.whenStable();
+    submit('Mensaje con respuesta perdida', '#dispatch-message');
+    const send = await getRequest(MESSAGES, 'POST');
+    send.flush(null, { status: 504, statusText: 'Timeout' });
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Reintentar envío');
+
+    click('Actualizar mensajes');
+    messagePage(await getRequest(MESSAGES), [message(1, send.request.body)], true);
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Reintentar envío');
+    expect(text()).not.toContain('Envío confirmado.');
+
+    click('Cargar más mensajes');
+    messagePage(await getRequest(MESSAGES), [
+      message(2, { ...send.request.body, sender: 'RIDER' }),
+    ]);
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Envío confirmado.');
+    expect(text()).not.toContain('Reintentar envío');
+    expect(
+      harness.routeNativeElement!.querySelector<HTMLTextAreaElement>('#dispatch-message')?.value,
+    ).toBe('');
+  });
+
+  it.each(['GET', 'POST'] as const)(
+    'vacía el hilo y corta reintentos ante un 404 de %s',
+    async (method) => {
+      page(await connect(TOKEN, me(), assignment()));
+      await harness.fixture.whenStable();
+      click('Abrir chat');
+      messagePage(await getRequest(MESSAGES), [message(1, { text: 'Hilo anterior' })]);
+      await harness.fixture.whenStable();
+
+      submit('Borrador anterior', '#dispatch-message');
+      const send = await getRequest(MESSAGES, 'POST');
+      const notFound = { status: 404, statusText: 'Not Found' };
+      if (method === 'GET') {
+        send.error(new ProgressEvent('error'));
+        await harness.fixture.whenStable();
+        click('Actualizar mensajes');
+        (await getRequest(MESSAGES)).flush(null, notFound);
+      } else {
+        send.flush(null, notFound);
+      }
+      await harness.fixture.whenStable();
+      expect(text()).toContain('El chat ya no está disponible');
+      expect(text()).not.toMatch(/Hilo anterior|Reintentar envío/);
+      expect(harness.routeNativeElement!.querySelector('#dispatch-message')).toBeNull();
+
+      click('Actualizar encargo');
+      (await getRequest(DETAIL)).flush(null, notFound);
+      await harness.fixture.whenStable();
+      expect(text()).not.toContain('Chat con el cliente');
+
+      click('Actualizar encargo');
+      (await getRequest(ACTIVE_ASSIGNMENT)).flush(assignment({ assignmentId: OWN_ID }));
+      await harness.fixture.whenStable();
+      click('Abrir chat');
+      const newThread = await getRequest(`/api/v1/assignments/${OWN_ID}/messages`);
+      expect(newThread.request.params.get('after')).toBe('0');
+      messagePage(newThread);
+      await harness.fixture.whenStable();
+      expect(text()).toContain('Aún no hay mensajes.');
+      expect(
+        harness.routeNativeElement!.querySelector<HTMLTextAreaElement>('#dispatch-message')?.value,
+      ).toBe('');
+    },
+  );
+
+  it('cancela el envío pendiente y retira el hilo al confirmar la entrega', async () => {
+    page(await connect(TOKEN, me(), onDelivery()));
+    await harness.fixture.whenStable();
+    click('Abrir chat');
+    messagePage(await getRequest(MESSAGES), [message(1, { text: 'Hilo por cerrar' })]);
+    await harness.fixture.whenStable();
+    submit('Mensaje en curso', '#dispatch-message');
+    const send = await getRequest(MESSAGES, 'POST');
+
+    submit(TEST_PIN, '#dispatch-pin');
+    (await getRequest(ASSIGNMENT_ACTIONS, 'POST')).flush(completed());
+    await harness.fixture.whenStable();
+    expect(send.cancelled).toBe(true);
+    expect(text()).toContain('Entrega confirmada.');
+    expect(text()).not.toMatch(/Chat con el cliente|Hilo por cerrar|Reintentar envío/);
+  });
+
+  it('cancela la consulta al cerrar sesión y no conserva el hilo para la segunda cuenta', async () => {
+    page(await connect(TOKEN, me(), assignment()));
+    await harness.fixture.whenStable();
+    click('Abrir chat');
+    messagePage(await getRequest(MESSAGES), [message(1, { text: 'Solo la primera cuenta' })]);
+    await harness.fixture.whenStable();
+    submit('No se confirmó', '#dispatch-message');
+    (await getRequest(MESSAGES, 'POST')).error(new ProgressEvent('error'));
+    await harness.fixture.whenStable();
+    click('Actualizar mensajes');
+    const refresh = await getRequest(MESSAGES);
+
+    click('Cerrar sesión de prueba');
+    await harness.fixture.whenStable();
+    expect(refresh.cancelled).toBe(true);
+    page(
+      await connect(
+        OTHER_TOKEN,
+        me({ userId: SECOND_RIDER }),
+        assignment({
+          riderId: SECOND_RIDER,
+          assignmentId: OWN_ID,
+        }),
+      ),
+    );
+    await harness.fixture.whenStable();
+    expect(text()).not.toMatch(/Solo la primera cuenta|Reintentar envío/);
+    click('Abrir chat');
+    const request = await getRequest(`/api/v1/assignments/${OWN_ID}/messages`);
+    expect(request.request.headers.get('Authorization')).toBe(`Bearer ${OTHER_TOKEN}`);
+    expect(request.request.params.get('after')).toBe('0');
+    messagePage(request);
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Aún no hay mensajes.');
   });
 
   it.each([

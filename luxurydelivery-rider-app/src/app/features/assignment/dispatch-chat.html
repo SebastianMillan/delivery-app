@@ -1,0 +1,74 @@
+<section class="chat">
+  <h3 id="dispatch-chat-title">Chat con el cliente</h3>
+  @if (!opened()) {
+    <button class="secondary" type="button" [disabled]="blocked()" (click)="loadMessages()">
+      Abrir chat
+    </button>
+  } @else {
+    <div role="status">
+      @if (unavailable()) {
+        <p>El chat ya no está disponible. Actualiza el encargo para comprobar si ha cambiado.</p>
+      } @else if (error()) {
+        <p class="field-error">{{ error() }}</p>
+      } @else if (feedback()) {
+        <p>{{ feedback() }}</p>
+      }
+      @if (pending() && running() !== 'send') {
+        <p>No se pudo confirmar el envío. Reintenta el mismo mensaje.</p>
+      }
+    </div>
+    @if (!unavailable()) {
+      @if (running() === 'read' && !loaded()) {
+        <p class="muted">Consultando mensajes…</p>
+      }
+      @if (loaded()) {
+        @if (messages().length) {
+          <ol class="chat-messages" role="list">
+            @for (message of messages(); track message.messageId) {
+              <li [class.own-message]="message.sender === 'RIDER'">
+                <p class="message-meta">
+                  <strong>{{ message.sender === 'RIDER' ? 'Tú' : 'Cliente' }}</strong>
+                  <time [attr.datetime]="message.createdAt">{{
+                    message.createdAt | date: 'short'
+                  }}</time>
+                </p>
+                <p class="message-text">{{ message.text }}</p>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p>Aún no hay mensajes.</p>
+        }
+      }
+      <button class="secondary" type="button" [disabled]="blocked()" (click)="loadMessages()">
+        {{ hasNext() ? 'Cargar más mensajes' : 'Actualizar mensajes' }}
+      </button>
+      @if (loaded()) {
+        <form method="post" [formRoot]="messageForm" aria-labelledby="dispatch-chat-title">
+          <div class="field">
+            <label for="dispatch-message">Mensaje</label>
+            <p class="muted" id="dispatch-message-hint">Hasta 1.000 caracteres.</p>
+            <textarea
+              id="dispatch-message"
+              rows="3"
+              autocomplete="off"
+              [formField]="messageForm.text"
+              [attr.aria-invalid]="!!textError()"
+              [attr.aria-describedby]="
+                textError()
+                  ? 'dispatch-message-hint dispatch-message-error'
+                  : 'dispatch-message-hint'
+              "
+            ></textarea>
+            <p id="dispatch-message-error" class="field-error" role="status">{{ textError() }}</p>
+          </div>
+          <button type="submit" class="primary" [disabled]="blocked()">
+            {{
+              running() === 'send' ? 'Enviando…' : pending() ? 'Reintentar envío' : 'Enviar mensaje'
+            }}
+          </button>
+        </form>
+      }
+    }
+  }
+</section>

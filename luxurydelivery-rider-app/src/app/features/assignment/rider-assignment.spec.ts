@@ -8,7 +8,9 @@ import {
 import { RiderAssignmentMock } from './rider-assignment.mock';
 
 const pinFixture = exchanges.find((exchange) => exchange.name === 'client-pin')?.response.body;
-if (!pinFixture?.pin || !pinFixture.expiresAt) throw new Error('Missing fixture PIN');
+if (!pinFixture || typeof pinFixture !== 'object' || !pinFixture.pin || !pinFixture.expiresAt) {
+  throw new Error('Missing fixture PIN');
+}
 const { pin, expiresAt: pinExpiresAt } = pinFixture;
 
 describe('Flujo de encargo rider · BASE-03', () => {

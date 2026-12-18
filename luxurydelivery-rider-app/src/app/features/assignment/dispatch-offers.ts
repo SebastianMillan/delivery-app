@@ -8,6 +8,7 @@ import {
   DestroyRef,
   ElementRef,
   inject,
+  linkedSignal,
   OnInit,
   PendingTasks,
   signal,
@@ -19,7 +20,8 @@ import { Router } from '@angular/router';
 import { firstValueFrom, Observable } from 'rxjs';
 import type { components } from '../../../../../contracts/generated/api-v1';
 import { DemoRiderSession } from '../../core/auth/demo-rider-session';
-import { DispatchApi } from './dispatch-api';
+import { DispatchApi, responseUncertain } from './dispatch-api';
+import { DispatchChat } from './dispatch-chat';
 import {
   assignmentActionConfirmed,
   offerRemainingMs,
@@ -39,12 +41,8 @@ type OfferCommand = {
   readonly request: Readonly<OfferActionRequest>;
 };
 
-function responseUncertain(status: number): boolean {
-  return status === 0 || status === 408 || status >= 500 || (status >= 200 && status < 300);
-}
-
 @Component({
-  imports: [DatePipe, FormField, FormRoot],
+  imports: [DatePipe, DispatchChat, FormField, FormRoot],
   selector: 'rider-dispatch-offers',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './dispatch-offers.html',
@@ -53,6 +51,10 @@ function responseUncertain(status: number): boolean {
 export class DispatchOffers implements OnInit {
   private readonly api = inject(DispatchApi);
   private readonly session = inject(DemoRiderSession);
+  private readonly sessionAtEntry = this.session.dispatch();
+  private readonly sessionIsCurrent = computed(
+    () => this.session.dispatch() === this.sessionAtEntry,
+  );
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly angularTasks = inject(PendingTasks);
@@ -78,7 +80,25 @@ export class DispatchOffers implements OnInit {
   protected readonly assignmentError = signal('');
   protected readonly pinRejected = signal(false);
   protected readonly page = signal<OfferPage | null>(null);
-  protected readonly riderId = this.session.dispatch()!.riderId;
+  protected readonly riderId = this.sessionAtEntry!.riderId;
+  protected readonly currentChatId = computed(() => {
+    if (!this.sessionIsCurrent()) return null;
+    const current = this.assignment();
+    if (current === undefined) return undefined;
+    if (
+      current?.status === 'ACTIVE' &&
+      !['DELIVERED', 'CANCELLED', 'NOT_DELIVERED'].includes(current.orderState)
+    ) {
+      return current.assignmentId;
+    }
+    return null;
+  });
+  protected readonly chatIds = linkedSignal({
+    source: this.currentChatId,
+    // Hide the chat during an assignment lookup without discarding it if the same ID comes back.
+    computation: (id, previous): string[] =>
+      id === undefined ? (previous?.value ?? []) : id ? [id] : [],
+  });
   protected readonly busy = signal(false);
   protected readonly feedback = signal('');
   protected readonly error = signal('');
@@ -200,7 +220,7 @@ export class DispatchOffers implements OnInit {
   private async sendOfferCommand(command: OfferCommand): Promise<void> {
     try {
       const reply = await this.request(this.api.respond(command.offerId, command.request));
-      if (!this.session.dispatch()) return;
+      if (!this.sessionIsCurrent()) return;
       const matches =
         reply?.offerId === command.offerId &&
         reply.orderId === command.orderId &&
@@ -293,7 +313,7 @@ export class DispatchOffers implements OnInit {
     this.assignmentError.set('');
     this.pinRejected.set(false);
     const result = await send();
-    if (!result || !this.session.dispatch()) return;
+    if (!result || !this.sessionIsCurrent()) return;
 
     this.pendingAssignment.set(this.flow.hasPendingAssignment);
     if (result.status === 'confirmed' && 'orderState' in result.value) {
@@ -348,7 +368,7 @@ export class DispatchOffers implements OnInit {
     try {
       if (id) {
         const reply = await this.flow.readAssignment(id);
-        if (!this.session.dispatch()) return;
+        if (!this.sessionIsCurrent()) return;
         this.pendingAssignment.set(this.flow.hasPendingAssignment);
         if (reply.ok) {
           this.assignment.set(reply.value);
@@ -359,12 +379,12 @@ export class DispatchOffers implements OnInit {
         }
       } else {
         const current = await this.flow.recoverAssignment();
-        if (!this.session.dispatch()) return;
+        if (!this.sessionIsCurrent()) return;
         this.assignmentId = current?.assignmentId;
         this.assignment.set(current);
       }
     } catch (error) {
-      if (!this.session.dispatch() || this.destroyRef.destroyed) return;
+      if (!this.sessionIsCurrent() || this.destroyRef.destroyed) return;
       const status = error instanceof HttpErrorResponse ? error.status : null;
       if (status === 401 || status === 403) throw error;
       this.assignmentError.set(
@@ -421,6 +441,14 @@ export class DispatchOffers implements OnInit {
     await this.router.navigateByUrl('/invitacion', { replaceUrl: true, state: { accessError } });
   }
 
+  protected accessLost(status: number): Promise<void> {
+    return this.logout(
+      status === 401
+        ? 'Tu sesión de prueba ha caducado.'
+        : 'Tu cuenta ya no tiene permiso de reparto.',
+    );
+  }
+
   private request<T>(request: Observable<T>): Promise<T> {
     return firstValueFrom(request.pipe(takeUntilDestroyed(this.destroyRef)));
   }
@@ -440,7 +468,7 @@ export class DispatchOffers implements OnInit {
   }
 
   private async run(operation: () => Promise<void>): Promise<void> {
-    if (this.busy() || !this.session.dispatch()) return;
+    if (this.busy() || !this.sessionIsCurrent()) return;
     const done = this.angularTasks.add();
     this.busy.set(true);
     this.feedback.set('');
@@ -448,14 +476,10 @@ export class DispatchOffers implements OnInit {
     try {
       await operation();
     } catch (error) {
-      if (this.destroyRef.destroyed || !this.session.dispatch()) return;
+      if (this.destroyRef.destroyed || !this.sessionIsCurrent()) return;
       const status = error instanceof HttpErrorResponse ? error.status : null;
       if (status === 401 || status === 403) {
-        await this.logout(
-          status === 401
-            ? 'Tu sesión de prueba ha caducado.'
-            : 'Tu cuenta ya no tiene permiso de reparto.',
-        );
+        await this.accessLost(status);
       } else {
         this.error.set(
           status === 404

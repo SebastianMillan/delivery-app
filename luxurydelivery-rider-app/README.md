@@ -50,6 +50,12 @@ Verificación del corte: 29 pruebas Angular y builds normal, `demo` y `dispatch`
 2. Tras la recogida se muestra el destino. Pide al cliente el PIN de seis cifras y pulsa **Confirmar entrega**. Para una prueba local, obtén el código con `GET /api/v1/orders/{orderId}/delivery-pin` usando la sesión del cliente propietario.
 3. Si no llega la confirmación, **Actualizar encargo** consulta el estado por ID y **Reintentar acción del encargo** reenvía el mismo comando. Al recargar el navegador se descarta el envío pendiente y debes entrar de nuevo; la pantalla recupera del servidor el encargo que siga activo.
 
+### Probar el chat del encargo (RID-03)
+
+1. Añade `assignment-chat` a los perfiles locales `postgres,dispatch,delivery-proof`. Entra con el Bearer de prueba y abre **Mi encargo → Abrir chat** cuando tengas una asignación activa.
+2. Usa **Cargar más mensajes** para continuar por el hilo y **Actualizar mensajes** para consultar si han llegado otros. Desde la cuenta cliente titular puedes consultar o escribir en el mismo hilo según el [contrato MSG-03](../contracts/README.md#chat-por-asignación-msg-03).
+3. Envía un mensaje de prueba. Si se corta la conexión antes de recibir la confirmación, **Reintentar envío** conserva el texto exacto y el mismo identificador. Al terminar el encargo, perder acceso al hilo o cerrar sesión, desaparece el chat anterior y se descarta el envío pendiente. Una asignación nueva abre su propio hilo.
+
 ## Preparar Android e iOS
 
 Ejecuta `npm ci` y `npm run build` en este módulo antes de preparar cualquiera de las plataformas. Los directorios `android/` e `ios/` se generan localmente con la versión de Capacitor fijada en el lockfile.

@@ -145,6 +145,14 @@
       </button>
     }
   </div>
+  @for (id of chatIds(); track id) {
+    <rider-dispatch-chat
+      [assignmentId]="id"
+      [hidden]="!currentChatId()"
+      [paused]="busy() || !currentChatId()"
+      (accessLost)="accessLost($event)"
+    />
+  }
 </section>
 
 <section class="panel offer-panel">
