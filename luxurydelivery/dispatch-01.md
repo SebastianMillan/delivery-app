@@ -5,6 +5,7 @@ Las rutas de ofertas están activas con `SPRING_PROFILES_ACTIVE=postgres,dispatc
 | Operación | Permiso efectivo | Comportamiento |
 | --- | --- | --- |
 | `PUT /api/v1/rider/availability?restaurantId=…` | Global `rider:operate` | Selecciona una sede activa para el turno de la propia cuenta. Sin parámetro conserva la sede anterior o elige la única sede activa. Si no puede determinarla al activar, devuelve `422 dispatch.site-required`. Al salir de turno o cambiar de sede se cierran las ofertas anteriores. |
+| `GET /api/v1/dispatch/restaurants/{restaurantId}/eligible-riders` | `dispatch:write` de la sede solicitada | Lista paginada de referencias `riderId` en turno, con capacidad y permiso global efectivo. Una sede fuera de ámbito, inactiva, técnica o inexistente devuelve `404`. |
 | `POST /api/v1/orders/{orderId}/offers` | `dispatch:write` de la sede del pedido | Emite una oferta para un rider con permiso activo, disponible en esa sede y sin encargo activo. El pedido debe estar en `IN_KITCHEN` o `READY`, sin encargo ni incidencia abierta. Comprueba la versión del pedido y recupera la misma oferta al reintentar el mismo comando. |
 | `GET /api/v1/orders/{orderId}/offers` | `dispatch:write` de la sede del pedido | Historial paginado. Una oferta vencida ya aparece como `EXPIRED` aunque aún no haya pasado la tarea de caducidad. |
 | `GET /api/v1/rider/offers` | Global `rider:operate` | Ofertas propias vigentes, con las referencias del pedido, del rider y de la sede; también estado, versión y caducidad. No incluye dirección, teléfono ni GPS. |

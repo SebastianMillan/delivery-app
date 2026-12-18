@@ -5,6 +5,7 @@ import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Availability;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Issue;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Page;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Response;
+import com.deliverysl.luxurydelivery.dispatch.dto.EligibleRider;
 import com.deliverysl.luxurydelivery.dispatch.repository.DispatchRepository;
 import com.deliverysl.luxurydelivery.dispatch.repository.DispatchRepository.Shift;
 import com.deliverysl.luxurydelivery.dispatch.repository.DispatchRepository.StoredOffer;
@@ -17,6 +18,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
@@ -103,6 +105,16 @@ public class DispatchService {
     public Page listForOrder(long dispatcherId, long orderId, int page, int size) {
         dispatch.findOrder(orderId, dispatchSites(dispatcherId), false).orElseThrow(this::notFound);
         return page(dispatch.listForOrder(orderId, page, size), page, size);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public EligibleRider.Page listEligibleRiders(long dispatcherId, long restaurantId, int page, int size) {
+        if (restaurantId == DefaultsIds.DEFAULT_RESTAURANT_ID
+                || !access.resolve(dispatcherId).permitsAt(restaurantId, DISPATCH_WRITE)) {
+            throw notFound();
+        }
+        var riders = dispatch.listEligibleRiders(restaurantId, page, size);
+        return new EligibleRider.Page(riders.stream().limit(size).toList(), page, size, riders.size() > size);
     }
 
     @Transactional(readOnly = true)

@@ -5,6 +5,7 @@ import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Availability;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Issue;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Page;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Response;
+import com.deliverysl.luxurydelivery.dispatch.dto.EligibleRider;
 import com.deliverysl.luxurydelivery.dispatch.service.DispatchService;
 import com.deliverysl.luxurydelivery.user.model.User;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +32,17 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DispatchController {
     private final DispatchService dispatch;
+
+    @GetMapping("/dispatch/restaurants/{restaurantId}/eligible-riders")
+    @Operation(operationId = "listEligibleRiders", summary = "Consultar riders elegibles para recibir ofertas en una sede")
+    public ResponseEntity<EligibleRider.Page> listEligibleRiders(
+            @Parameter(hidden = true) @AuthenticationPrincipal User actor,
+            @PathVariable @Positive long restaurantId,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(dispatch.listEligibleRiders(actor.getId(), restaurantId, page, size));
+    }
 
     @PutMapping("/rider/availability")
     @Operation(operationId = "updateRiderAvailability", summary = "Fijar disponibilidad del rider de la sesión")

@@ -9,6 +9,7 @@ import com.deliverysl.luxurydelivery.events.OrderEventRelay;
 import com.deliverysl.luxurydelivery.security.jwt.access.JwtProvider;
 import com.deliverysl.luxurydelivery.user.model.UserRole;
 import com.deliverysl.luxurydelivery.user.repository.UserRepository;
+import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -61,6 +63,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class PostgresDispatchTests {
     private static final String AVAILABILITY = "/api/v1/rider/availability";
+    private static final String ELIGIBLE_RIDERS = "/api/v1/dispatch/restaurants/{restaurantId}/eligible-riders";
     private static final String MINE = "/api/v1/rider/offers";
     private static final String ORDERS = "/api/v1/orders/{orderId}/offers";
     private static final String ACTION = MINE + "/{offerId}/actions";
@@ -92,6 +95,84 @@ class PostgresDispatchTests {
         firstRider = rider(true);
         secondRider = rider(true);
         order = order();
+    }
+
+    @Test
+    void eligibleRidersConcealSitesWithoutDispatchWrite() throws Exception {
+        mvc.perform(get(ELIGIBLE_RIDERS, site)).andExpect(status().isUnauthorized());
+        long reader = dispatcher(site);
+        jdbc.sql("UPDATE restaurant_membership SET role = 'RESTAURANT_ADMIN' WHERE user_id = :id")
+                .param("id", reader).update();
+        long technicalDispatcher = dispatcher(DefaultsIds.DEFAULT_RESTAURANT_ID);
+
+        assertEligibleRidersNotFound(site, otherDispatcher);
+        assertEligibleRidersNotFound(site, token(reader));
+        assertEligibleRidersNotFound(site, token(firstRider));
+        assertEligibleRidersNotFound(Long.MAX_VALUE, dispatcher);
+        assertEligibleRidersNotFound(DefaultsIds.DEFAULT_RESTAURANT_ID, token(technicalDispatcher));
+        assertEligiblePage(
+                mvc.perform(get(ELIGIBLE_RIDERS, site).header(AUTHORIZATION, dispatcher)),
+                0, 20, false, List.of());
+        jdbc.sql("UPDATE restaurant SET active = false WHERE id = :id").param("id", site).update();
+        assertEligibleRidersNotFound(site, dispatcher);
+    }
+
+    @Test
+    void eligibleRidersApplyShiftAndEffectiveGlobalPermissionBeforeStablePagination() throws Exception {
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        setAvailability(secondRider, otherSite, true).andExpect(status().isOk());
+        long offlineRider = rider(true);
+        setAvailability(offlineRider, site, false).andExpect(status().isOk());
+        long revokedRider = rider(true);
+        setAvailability(revokedRider, site, true).andExpect(status().isOk());
+        jdbc.sql("DELETE FROM global_role_grant WHERE user_id = :rider").param("rider", revokedRider).update();
+
+        for (String flag : List.of("active", "account_non_locked", "account_non_expired", "credentials_non_expired")) {
+            long unavailable = rider(true);
+            setAvailability(unavailable, site, true).andExpect(status().isOk());
+            jdbc.sql("UPDATE usuario SET " + flag + " = false WHERE id = :id").param("id", unavailable).update();
+        }
+        long lastRider = rider(true);
+        setAvailability(lastRider, site, true).andExpect(status().isOk());
+
+        assertEligiblePage(eligiblePage(0, 1), 0, 1, true, List.of(firstRider));
+        assertEligiblePage(eligiblePage(1, 1), 1, 1, false, List.of(lastRider));
+        assertEligiblePage(eligiblePage(0, 1), 0, 1, true, List.of(firstRider));
+        assertEligiblePage(eligiblePage(Integer.MAX_VALUE, 100), Integer.MAX_VALUE, 100, false, List.of());
+        eligiblePage(-1, 1).andExpect(status().isBadRequest());
+        eligiblePage(0, 0).andExpect(status().isBadRequest());
+        eligiblePage(0, 101).andExpect(status().isBadRequest());
+        mvc.perform(get(ELIGIBLE_RIDERS, "not-an-id").header(AUTHORIZATION, dispatcher))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void eligibleRidersExcludeBusyRidersAndIssuingAnOfferRevalidatesTheSelection() throws Exception {
+        setAvailability(firstRider, site, true).andExpect(status().isOk());
+        setAvailability(secondRider, site, true).andExpect(status().isOk());
+        long reservationOrder = order();
+        UUID offer = issue(reservationOrder, firstRider);
+        assertEligiblePage(eligiblePage(0, 20), 0, 20, false, List.of(firstRider, secondRider));
+
+        respond(mvc, firstRider, offer, action("ACCEPT")).andExpect(status().isOk());
+        // Isolate the durable reservation from the legacy order rider pointer.
+        jdbc.sql("UPDATE orders SET rider_id = NULL WHERE id = :id").param("id", reservationOrder).update();
+        long legacyOrder = order();
+        jdbc.sql("""
+                UPDATE orders SET restaurant_id = :otherSite, rider_id = :rider, state_order = 'ON_DELIVERY'
+                WHERE id = :id
+                """).param("otherSite", otherSite).param("rider", secondRider).param("id", legacyOrder).update();
+
+        assertEligiblePage(eligiblePage(0, 20), 0, 20, false, List.of());
+        for (long rider : List.of(firstRider, secondRider)) {
+            issue(dispatcher, order, issueBody(rider, 1, UUID.randomUUID()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("dispatch.rider-unavailable"));
+        }
+
+        jdbc.sql("UPDATE dispatch_offer SET released_at = statement_timestamp() WHERE id = :id").param("id", offer).update();
+        jdbc.sql("UPDATE orders SET state_order = 'DELIVERED' WHERE id = :id").param("id", legacyOrder).update();
+        assertEligiblePage(eligiblePage(0, 20), 0, 20, false, List.of(firstRider, secondRider));
     }
 
     @Test
@@ -519,6 +600,26 @@ class PostgresDispatchTests {
             request.param("restaurantId", at.toString());
         }
         return mvc.perform(request);
+    }
+
+    private void assertEligibleRidersNotFound(long restaurantId, String actor) throws Exception {
+        mvc.perform(get(ELIGIBLE_RIDERS, restaurantId).header(AUTHORIZATION, actor))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string(CACHE_CONTROL, "no-store"))
+                .andExpect(jsonPath("$.code").value("dispatch.not-found"));
+    }
+
+    private ResultActions eligiblePage(int page, int size) throws Exception {
+        return mvc.perform(get(ELIGIBLE_RIDERS, site).header(AUTHORIZATION, dispatcher)
+                .param("page", Integer.toString(page)).param("size", Integer.toString(size)));
+    }
+
+    private void assertEligiblePage(ResultActions result, int page, int size, boolean hasNext, List<Long> riders)
+            throws Exception {
+        var items = riders.stream().map(id -> Map.of("riderId", id.toString())).toList();
+        String expected = json.writeValueAsString(Map.of("items", items, "page", page, "size", size, "hasNext", hasNext));
+        result.andExpect(status().isOk()).andExpect(header().string(CACHE_CONTROL, "no-store"))
+                .andExpect(content().json(expected, JsonCompareMode.STRICT));
     }
 
     private ResultActions issue(String actor, long orderId, Map<String, ?> body) throws Exception {

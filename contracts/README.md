@@ -25,6 +25,7 @@
 | ORD | Crear cotización a partir de una revisión del carrito | `POST /api/v1/quotes` |
 | ORD / PAY | Crear y recuperar intento de checkout | `POST /api/v1/checkouts`, `GET /api/v1/checkouts/{checkoutId}` |
 | ORD | Lista, detalle y comandos de pedido | `GET /api/v1/orders`, `GET /api/v1/orders/{orderId}`, `POST /api/v1/orders/{orderId}/actions` |
+| DSP | Seleccionar riders elegibles por sede (despacho) | `GET /api/v1/dispatch/restaurants/{restaurantId}/eligible-riders` |
 | DSP | Emitir y listar ofertas de un pedido (despacho) | `POST` y `GET /api/v1/orders/{orderId}/offers` |
 | DSP | Disponibilidad, ofertas propias y respuesta a la oferta | `PUT /api/v1/rider/availability`, `GET /api/v1/rider/offers`, `POST /api/v1/rider/offers/{offerId}/actions` |
 | DSP | Consultar encargo activo, leerlo por ID y operar recogida/entrega | `GET /api/v1/rider/assignment`, `GET /api/v1/assignments/{assignmentId}`, `POST /api/v1/assignments/{assignmentId}/actions` |
@@ -98,6 +99,8 @@ La lista ordena primero los pedidos más recientes (desempate por `orderId`). Si
 ### Disponibilidad y ofertas DSP-01
 
 En el [perfil de despacho PostgreSQL](../luxurydelivery/dispatch-01.md), `PUT /api/v1/rider/availability` conserva el cuerpo `{ "available": true }` y admite `restaurantId` en la URL para elegir la sede. Las ofertas se emiten con `dispatch:write` de esa sede y caducan a los dos minutos. El rider solo lista ofertas propias vigentes, sin datos de entrega. Aceptar una oferta asigna el pedido mediante ORD, avanza su versión y registra `dispatch.assignment-accepted` v1. El reintento devuelve el mismo `assignmentId`; una oferta vencida o perdedora devuelve `409`.
+
+El selector requiere `dispatch:write` de la sede solicitada. Devuelve `404` para sedes ajenas, inactivas, técnicas o inexistentes. La página contiene solo objetos `{ "riderId": "…" }` ordenados por ID ascendente. Las fixtures `dispatch-eligible-riders-*` muestran cómo usar esa misma referencia en `dispatch-offer`. La lista refleja el turno, la capacidad y el permiso efectivo actuales; emitir la oferta vuelve a comprobarlos.
 
 ### Recogida y prueba de entrega DSP-02 H1
 

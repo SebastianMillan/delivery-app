@@ -658,6 +658,38 @@
     "response": {"status": 204}
   },
   {
+    "name": "dispatch-eligible-riders-first-page",
+    "actor": "dispatcher",
+    "operationId": "listEligibleRiders",
+    "parameters": {"path": {"restaurantId": "101"}, "query": {"page": 0, "size": 1}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"items": [{"riderId": "105"}], "page": 0, "size": 1, "hasNext": true}
+    }
+  },
+  {
+    "name": "dispatch-eligible-riders-last-page",
+    "actor": "dispatcher",
+    "operationId": "listEligibleRiders",
+    "parameters": {"path": {"restaurantId": "101"}, "query": {"page": 1, "size": 1}},
+    "response": {
+      "status": 200,
+      "headers": {"Cache-Control": "no-store"},
+      "body": {"items": [{"riderId": "106"}], "page": 1, "size": 1, "hasNext": false}
+    }
+  },
+  {
+    "name": "dispatch-eligible-riders-outside-scope",
+    "actor": "dispatcher",
+    "operationId": "listEligibleRiders",
+    "parameters": {"path": {"restaurantId": "102"}},
+    "response": {
+      "status": 404,
+      "body": {"type": "urn:luxury:problem:dispatch:not-found", "title": "Not Found", "status": 404, "code": "dispatch.not-found", "traceId": "00000000000000000000000000000034"}
+    }
+  },
+  {
     "name": "dispatch-offer",
     "actor": "dispatcher",
     "operationId": "createOffer",

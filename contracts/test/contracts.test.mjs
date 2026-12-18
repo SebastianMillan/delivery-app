@@ -217,6 +217,22 @@ test('el catálogo conserva la exploración por CP y admite consultas por direcc
   assert.equal(validMenu({ ...shown, items: [{ ...shown.items[0], status: 'DRAFT' }] }), false);
 });
 
+test('despacho selecciona referencias opacas para emitir ofertas', () => {
+  const first = getExchange('dispatch-eligible-riders-first-page').response.body;
+  const last = getExchange('dispatch-eligible-riders-last-page').response.body;
+  for (const [page, name] of [[first, 'dispatch-offer'], [last, 'dispatch-other-offer']]) {
+    assert.deepEqual(page.items, [{ riderId: getExchange(name).request.body.riderId }]);
+  }
+  assert.equal(first.hasNext, true);
+  assert.equal(last.hasNext, false);
+  assert.equal(getExchange('dispatch-eligible-riders-outside-scope').response.body.code, 'dispatch.not-found');
+
+  const validPage = httpValidator(openapi.components.schemas.EligibleRiderPage);
+  assert.equal(validPage({ ...first, items: [{ riderId: 105 }] }), false);
+  assert.equal(validPage({ ...first, items: [{ ...first.items[0], name: 'Rider ficticio' }] }), false);
+  assert.equal(validPage({ ...first, items: [{ ...first.items[0], latitude: 0 }] }), false);
+});
+
 test('el OpenAPI rechaza datos de entrega fuera de su vista y exige PIN para entregar', () => {
   const { schemas } = openapi.components;
   const queue = getExchange('kitchen-queue').response.body;

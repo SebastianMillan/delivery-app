@@ -342,6 +342,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dispatch/restaurants/{restaurantId}/eligible-riders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Consultar los riders elegibles para recibir ofertas en una sede
+         * @description Disponible con los perfiles postgres y dispatch. Requiere dispatch:write de la sede activa. Solo devuelve identificadores de riders en turno, con capacidad y permiso global rider:operate efectivo, ordenados por identificador ascendente. La lista es informativa; createOffer revalida la elegibilidad.
+         */
+        get: operations["listEligibleRiders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{orderId}/offers": {
         parameters: {
             query?: never;
@@ -933,6 +955,11 @@ export interface components {
         RiderAvailability: {
             available: boolean;
         };
+        EligibleRiderPage: {
+            items: {
+                riderId: components["schemas"]["ExistingId"];
+            }[];
+        } & components["schemas"]["PageBase"];
         /** @description expectedVersion corresponde al pedido. */
         CreateOfferRequest: {
             riderId: components["schemas"]["ExistingId"];
@@ -1688,6 +1715,35 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["NotApplicable"];
+        };
+    };
+    listEligibleRiders: {
+        parameters: {
+            query?: {
+                page?: components["parameters"]["Page"];
+                size?: components["parameters"]["Size"];
+            };
+            header?: never;
+            path: {
+                restaurantId: components["parameters"]["CatalogRestaurantId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Página de identificadores opacos para usar en createOffer. */
+            200: {
+                headers: {
+                    "Cache-Control": "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EligibleRiderPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
         };
     };
     listOrderOffers: {

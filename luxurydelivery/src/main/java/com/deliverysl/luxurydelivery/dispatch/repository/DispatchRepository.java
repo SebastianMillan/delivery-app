@@ -2,6 +2,8 @@ package com.deliverysl.luxurydelivery.dispatch.repository;
 
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO;
 import com.deliverysl.luxurydelivery.dispatch.dto.DispatchOfferDTO.Status;
+import com.deliverysl.luxurydelivery.dispatch.dto.EligibleRider;
+import com.deliverysl.luxurydelivery.user.model.AccessRole;
 import com.deliverysl.luxurydelivery.utils.DefaultsIds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
@@ -25,12 +27,13 @@ public class DispatchRepository {
                             AND assigned.assignment_id IS NOT NULL AND assigned.released_at IS NULL)
             """;
     private static final String HAS_CAPACITY = """
-            NOT EXISTS (SELECT 1 FROM dispatch_offer assigned WHERE assigned.rider_id = :rider
+            NOT EXISTS (SELECT 1 FROM dispatch_offer assigned WHERE assigned.rider_id = a.rider_id
                         AND assigned.assignment_id IS NOT NULL AND assigned.released_at IS NULL)
-            AND NOT EXISTS (SELECT 1 FROM orders current_order WHERE current_order.rider_id = :rider
+            AND NOT EXISTS (SELECT 1 FROM orders current_order WHERE current_order.rider_id = a.rider_id
                             AND current_order.active
                             AND current_order.state_order IN ('PENDING', 'IN_KITCHEN', 'READY', 'ON_DELIVERY'))
             """;
+    private static final String ELIGIBLE_SHIFT = "a.restaurant_id = :site AND a.available AND " + HAS_CAPACITY;
     private static final String OFFER = """
             SELECT f.*, (f.status = 'PENDING' AND f.expires_at <= statement_timestamp()) AS overdue
             FROM dispatch_offer f
@@ -92,11 +95,23 @@ public class DispatchRepository {
 
     public boolean eligible(long riderId, long restaurantId) {
         return jdbc.sql("""
-                SELECT EXISTS (SELECT 1 FROM dispatch_availability
-                               WHERE rider_id = :rider AND restaurant_id = :site AND available)
-                AND
-                """ + HAS_CAPACITY).param("rider", riderId).param("site", restaurantId)
+                SELECT EXISTS (SELECT 1 FROM dispatch_availability a WHERE a.rider_id = :rider AND
+                """ + ELIGIBLE_SHIFT + ")").param("rider", riderId).param("site", restaurantId)
                 .query(Boolean.class).single();
+    }
+
+    public List<EligibleRider> listEligibleRiders(long restaurantId, int page, int size) {
+        // Apply AccessScopeService's active-account and global-grant checks before paginating.
+        return jdbc.sql("""
+                SELECT a.rider_id FROM dispatch_availability a
+                JOIN usuario u ON u.id = a.rider_id
+                JOIN global_role_grant g ON g.user_id = u.id AND g.role = :role
+                WHERE u.active AND u.account_non_locked AND u.account_non_expired AND u.credentials_non_expired AND
+                """ + ELIGIBLE_SHIFT + """
+                ORDER BY a.rider_id LIMIT :limit OFFSET :offset
+                """).param("site", restaurantId).param("role", AccessRole.RIDER.name())
+                .param("limit", size + 1).param("offset", (long) page * size)
+                .query((row, i) -> new EligibleRider(row.getString("rider_id"))).list();
     }
 
     public Optional<StoredOffer> findIssued(long orderId, long issuerId, UUID requestId) {
