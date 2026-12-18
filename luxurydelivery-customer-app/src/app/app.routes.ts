@@ -1,7 +1,11 @@
 import { Routes } from '@angular/router';
 import { customerGuard } from './core/auth/customer-auth';
 import { checkoutPreviewRoutes } from './features/checkout-preview/checkout-preview.routes';
-import { checkoutV1Route, orderNoticesRoute } from './features/checkout-v1/checkout-v1.route';
+import {
+  checkoutV1Route,
+  orderChatRoute,
+  orderNoticesRoute,
+} from './features/checkout-v1/checkout-v1.route';
 import { DiscoverPage } from './features/discover/discover/discover.page';
 
 export const routes: Routes = [
@@ -35,11 +39,12 @@ export const routes: Routes = [
     path: 'pedidos/:id',
     title: 'Detalle del pedido · Luxury Delivery',
     canActivate: [customerGuard],
-    data: { deliveryPin: checkoutV1Route !== null },
+    data: { deliveryPin: checkoutV1Route !== null, assignmentChat: orderChatRoute !== null },
     loadComponent: () => import('./features/orders/orders.page').then((page) => page.OrdersPage),
   },
   ...checkoutPreviewRoutes,
   ...(checkoutV1Route ? [checkoutV1Route] : []),
   ...(orderNoticesRoute ? [orderNoticesRoute] : []),
+  ...(orderChatRoute ? [orderChatRoute] : []),
   { path: '**', redirectTo: '' },
 ];

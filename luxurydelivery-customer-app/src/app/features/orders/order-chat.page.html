@@ -1,0 +1,132 @@
+<ion-content role="presentation">
+  <main class="page-insets mx-auto max-w-xl">
+    @let statusId = 'chat-status-' + orderId();
+    @let lengthId = 'chat-length-' + orderId();
+    @let draftId = 'chat-draft-' + orderId();
+    <nav class="py-2" aria-label="Pedido">
+      @if (validOrder()) {
+        <a class="shop-link" [routerLink]="['/pedidos', orderId()]">‹ Volver al pedido</a>
+      } @else {
+        <a class="shop-link" routerLink="/perfil">‹ Volver a mis pedidos</a>
+      }
+    </nav>
+
+    <header class="my-3 grid gap-1">
+      <h1 #heading tabindex="-1" class="font-display text-3xl">Chat con el repartidor</h1>
+      @if (validOrder()) {
+        <p class="text-sm text-muted">
+          Pedido #{{ orderId() }} · Conversación privada de la entrega
+        </p>
+      }
+    </header>
+
+    <div [id]="statusId" role="status" class="my-3 text-sm text-muted">
+      @if (!validOrder()) {
+        El número de pedido no es válido.
+      } @else if (!signedIn() || status() === 'expired') {
+        Tu sesión ha caducado. Vuelve a iniciar sesión para consultar el chat.
+      } @else {
+        @switch (status()) {
+          @case ('unavailable') {
+            No hay un chat activo para este pedido. Solo está disponible durante una asignación
+            vigente.
+          }
+          @case ('forbidden') {
+            Tu cuenta no tiene acceso a este chat.
+          }
+          @case ('error') {
+            No se pudo consultar el chat. Vuelve a intentarlo.
+          }
+          @case ('idle') {
+            @if (busy()) {
+              Consultando el chat…
+            }
+          }
+          @case ('ready') {
+            @switch (busy()) {
+              @case ('sending') {
+                Enviando mensaje…
+              }
+              @case ('reading') {
+                Consultando mensajes…
+              }
+              @default {
+                {{ thread()?.notice }}
+              }
+            }
+          }
+        }
+      }
+    </div>
+
+    @if (validOrder() && signedIn() && status() !== 'expired' && status() !== 'forbidden') {
+      <button
+        type="button"
+        class="shop-link border border-line"
+        [attr.aria-disabled]="!!busy()"
+        (click)="refresh()"
+      >
+        {{
+          status() === 'ready' && thread()?.hasNext ? 'Cargar más mensajes' : 'Consultar mensajes'
+        }}
+      </button>
+    }
+
+    @if (status() === 'ready' && thread(); as chat) {
+      @if (chat.messages.length > 0) {
+        <ol class="my-4 grid gap-2" role="list" aria-label="Mensajes de la conversación">
+          @for (message of chat.messages; track message.messageId) {
+            <li
+              class="grid gap-1 rounded-xl border border-line bg-panel p-3"
+              [class.border-l-4]="message.sender === 'CLIENT'"
+              [class.border-l-gold]="message.sender === 'CLIENT'"
+            >
+              <p class="flex flex-wrap justify-between gap-x-3 text-sm">
+                <strong>{{ message.sender === 'CLIENT' ? 'Tú' : 'Repartidor' }}</strong>
+                <time class="text-muted" [attr.datetime]="message.createdAt">
+                  {{ message.createdAt | date: 'short' }}
+                </time>
+              </p>
+              <p class="wrap-anywhere whitespace-pre-wrap" dir="auto">{{ message.text }}</p>
+            </li>
+          }
+        </ol>
+      } @else {
+        <p class="my-4 rounded-xl border border-line bg-panel p-4 text-muted">
+          Aún no hay mensajes. Puedes escribir al repartidor para coordinar la entrega.
+        </p>
+      }
+
+      @if (!chat.full) {
+        <form class="mt-4 grid gap-2" method="post" novalidate (submit)="submit($event, draft)">
+          <label [attr.for]="draftId" class="font-semibold">Tu mensaje</label>
+          <p [id]="lengthId" class="text-sm text-muted">
+            {{ length() }} de {{ maxLength }} caracteres
+          </p>
+          <textarea
+            #draft
+            [id]="draftId"
+            class="shop-input resize-y"
+            name="message"
+            rows="3"
+            required
+            dir="auto"
+            autocomplete="off"
+            [attr.aria-invalid]="!!chat.invalid"
+            [attr.aria-describedby]="chat.invalid ? lengthId + ' ' + statusId : lengthId"
+            [readOnly]="!!busy() || !!chat.pending"
+            [value]="chat.draft"
+            (input)="edit(draft.value)"
+          ></textarea>
+          <button
+            type="submit"
+            class="shop-primary justify-self-start"
+            [attr.aria-disabled]="!!busy()"
+          >
+            {{ chat.pending ? 'Reintentar envío' : 'Enviar mensaje' }}
+          </button>
+        </form>
+      }
+    }
+  </main>
+</ion-content>

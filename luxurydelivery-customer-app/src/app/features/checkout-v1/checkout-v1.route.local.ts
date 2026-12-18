@@ -14,3 +14,10 @@ export const orderNoticesRoute: Route = {
   canActivate: [customerGuard],
   loadComponent: () => import('../orders/order-notices.page').then((page) => page.OrderNoticesPage),
 };
+
+export const orderChatRoute: Route = {
+  path: 'pedidos/:id/chat',
+  title: 'Chat con el repartidor · Luxury Delivery',
+  canActivate: [customerGuard],
+  loadComponent: () => import('../orders/order-chat.page').then((page) => page.OrderChatPage),
+};

@@ -62,6 +62,19 @@
             <app-order-progress [order]="order" />
           }
         </section>
+        @if (assignmentChatEnabled && isInProgress(order.stateOrder)) {
+          <a
+            class="my-4 grid min-h-11 gap-1 rounded-xl border border-line bg-panel p-4"
+            [routerLink]="['/pedidos', order.id, 'chat']"
+          >
+            <strong class="text-gold"
+              >Chat con el repartidor <span aria-hidden="true">›</span></strong
+            >
+            <span class="text-sm text-muted"
+              >Coordina la entrega cuando haya un repartidor asignado.</span
+            >
+          </a>
+        }
         @if (deliveryPinEnabled) {
           @let result = pinOpen() && deliveryPin.hasValue() ? deliveryPin.value() : undefined;
           <section class="my-4 grid gap-2 rounded-2xl border border-line bg-panel p-4">

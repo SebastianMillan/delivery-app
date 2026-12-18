@@ -18,9 +18,10 @@ export const customerGuard: CanActivateFn = (_route, state) => {
 export const customerAuthInterceptor: HttpInterceptorFn = (request, next) => {
   const api = `${inject(API_BASE_URL)}/`;
   const path = request.url.slice(api.length);
+  const assignmentChat = /^v1\/(?:orders\/[1-9]\d*\/chat-assignment|assignments\/[^/]+\/messages)$/;
   const protectedPath =
     /^(?:cart|orders)(?:\/|$)|^v1\/(?:me|addresses|quotes|checkouts(?:\/[^/]+)?|orders\/[1-9]\d*\/delivery-pin|notifications)$/;
-  if (!request.url.startsWith(api) || !protectedPath.test(path)) {
+  if (!request.url.startsWith(api) || !(protectedPath.test(path) || assignmentChat.test(path))) {
     return next(request);
   }
 
@@ -46,7 +47,8 @@ export const customerAuthInterceptor: HttpInterceptorFn = (request, next) => {
             void router.navigate(['/login'], {
               queryParams: {
                 returnUrl: router.url,
-                sessionExpired: path === 'v1/notifications' ? '1' : undefined,
+                sessionExpired:
+                  path === 'v1/notifications' || assignmentChat.test(path) ? '1' : undefined,
               },
             });
           }
