@@ -105,6 +105,13 @@ Con `checkout-v1` y la [API de avisos activa](../luxurydelivery/msg-01.md), abre
 o abrir el detalle de un pedido. La bandeja recupera avisos del servidor y no
 necesita notificaciones push.
 
+## Escribir al repartidor (`CLI-03`, opt-in)
+
+Con `checkout-v1` y el [chat MSG-03 activo](../contracts/README.md#chat-por-asignación-msg-03),
+abre **Chat con el repartidor** desde el detalle de tu pedido. **Consultar mensajes**
+recupera las respuestas. Si no se confirma un envío, **Reintentar envío** reenvía
+el mismo mensaje. El chat solo está disponible mientras la asignación esté vigente.
+
 ## Preparar Android o iOS
 
 Desde este módulo, instala con `npm ci` para usar la versión de Capacitor del lockfile. Sustituye el dominio de ejemplo por el de staging, con un certificado válido para el dispositivo. La URL puede incluir el prefijo que exponga el proxy (p. ej. `/api`); el backend actual sirve `/catalog`, `/cart` y `/auth/session` sin ese prefijo.
