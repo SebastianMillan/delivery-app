@@ -15,7 +15,7 @@ El listener pasa todos los sobres al `OrderEventInbox`: los tipos sin aviso avan
 
 La primera activación consume los eventos que aún estén retenidos. Para un pedido con una secuencia inicial ausente se necesita recuperar los eventos previos; la bandeja no reconstruye avisos a partir del estado actual. La recuperación de eventos publicados conserva la auditoría de EVT-01 usando `OrderNoticeService::project` como efecto local.
 
-Pendiente: conectar la pantalla cliente y sus plantillas, integrar avisos específicos de retraso, asignación y reembolso, definir retención y habilitar avisos para otros actores. Registro de instalaciones, FCM/APNs, reintentos y revocación quedan para otro corte.
+La [bandeja del cliente](../luxurydelivery-customer-app/README.md#consultar-avisos-de-pedidos-cli-03-opt-in) consume esta API en `checkout-v1`. Quedan pendientes los avisos específicos de retraso, asignación y reembolso, la retención y los avisos para otros actores. Registro de instalaciones, FCM/APNs, reintentos y revocación quedan para otro corte.
 
 ## Prueba local
 

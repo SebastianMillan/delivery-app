@@ -98,6 +98,13 @@ confirmada. Cuando reparto confirme la recogida, pulsa **Actualizar estado** y *
 Comparte el código con el rider al recibir el pedido. La app retira el código cuando sales
 del detalle, vence el plazo o el servidor confirma la entrega.
 
+## Consultar avisos de pedidos (`CLI-03`, opt-in)
+
+Con `checkout-v1` y la [API de avisos activa](../luxurydelivery/msg-01.md), abre
+**Mi perfil → Avisos de pedidos**. Desde ahí puedes recargar, cambiar de página
+o abrir el detalle de un pedido. La bandeja recupera avisos del servidor y no
+necesita notificaciones push.
+
 ## Preparar Android o iOS
 
 Desde este módulo, instala con `npm ci` para usar la versión de Capacitor del lockfile. Sustituye el dominio de ejemplo por el de staging, con un certificado válido para el dispositivo. La URL puede incluir el prefijo que exponga el proxy (p. ej. `/api`); el backend actual sirve `/catalog`, `/cart` y `/auth/session` sin ese prefijo.
