@@ -12,6 +12,7 @@ import { CatalogApi } from '../../../catalog/catalog-api';
 import { KitchenLines } from '../../components/kitchen-lines';
 import { ORDER_PHASES } from '../../order-phases';
 import { KitchenAction, KitchenApi, KitchenCommand, KitchenOrder, KitchenPage, KitchenSite } from '../../services/kitchen-api';
+import { watchOrderUpdates } from '../../services/order-updates';
 
 type PendingCommand = { orderId: string; command: KitchenCommand };
 
@@ -55,6 +56,11 @@ export class KitchenBoard {
   protected readonly actionError = signal('');
   protected readonly notice = signal('');
   protected readonly rejecting = signal(false);
+  private readonly clearOrderUpdates = watchOrderUpdates(
+    () => this.site()?.restaurantId,
+    () => this.locked() || this.needsReload() || this.loadingQueue() || this.loadingDetail(),
+    () => this.recheckOrders(),
+  );
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus());
@@ -94,12 +100,14 @@ export class KitchenBoard {
     this.detailError.set('');
     this.actionError.set('');
     this.notice.set('');
+    this.needsReload.set(false);
     this.rejecting.set(false);
     this.loadQueue(0);
   }
 
   protected reload(): void {
     if (this.locked()) return;
+    this.clearOrderUpdates();
     this.notice.set('');
     this.loadQueue();
     if (this.selectedId()) this.loadDetail(this.selectedId());
@@ -156,11 +164,16 @@ export class KitchenBoard {
     this.reload();
   }
 
-  private loadQueue(page = this.pageNumber): void {
+  private recheckOrders(): void {
+    this.loadQueue(this.pageNumber, true);
+    if (this.selectedId()) this.loadDetail(this.selectedId(), true);
+  }
+
+  private loadQueue(page = this.pageNumber, background = false): void {
     this.queueRead?.unsubscribe();
     const restaurantId = this.restaurantId();
     this.pageNumber = page;
-    this.queue.set(null);
+    if (!background) this.queue.set(null);
     this.queueError.set('');
     this.loadingQueue.set(true);
     this.queueRead = this.api.list(restaurantId, page).pipe(
@@ -170,17 +183,22 @@ export class KitchenBoard {
       next: (result) => this.queue.set({
         ...result, items: result.items.filter((order) => order.view === 'KITCHEN' && order.restaurantId === restaurantId),
       }),
-      error: (error: unknown) => this.queueError.set(this.errorMessage(error, 'No se pudo cargar la cola de cocina.')),
+      error: (error: unknown) => {
+        this.queue.set(null);
+        this.queueError.set(this.errorMessage(error, 'No se pudo cargar la cola de cocina.'));
+      },
     });
   }
 
-  private loadDetail(orderId: string): void {
+  private loadDetail(orderId: string, background = false): void {
     this.detailRead?.unsubscribe();
-    this.selectedId.set(orderId);
-    this.order.set(null);
+    if (!background) {
+      this.selectedId.set(orderId);
+      this.order.set(null);
+      this.actionError.set('');
+      this.rejecting.set(false);
+    }
     this.detailError.set('');
-    this.actionError.set('');
-    this.rejecting.set(false);
     this.loadingDetail.set(true);
     this.detailRead = this.api.detail(orderId).pipe(
       takeUntilDestroyed(this.destroy),
@@ -188,22 +206,28 @@ export class KitchenBoard {
     ).subscribe({
       next: (order) => {
         if (!this.accepts(order, orderId)) {
+          this.order.set(null);
           this.detailError.set('El pedido no está disponible en esta sede.');
-          this.focusDetail();
+          if (!background) this.focusDetail();
           return;
         }
         this.order.set(order);
-        this.needsReload.set(false);
-        this.focusDetail();
+        if (!this.canAct('REJECT')) this.rejecting.set(false);
+        if (!background) {
+          this.needsReload.set(false);
+          this.focusDetail();
+        }
       },
       error: (error: unknown) => {
+        this.order.set(null);
         this.detailError.set(this.errorMessage(error, 'No se pudo cargar el detalle del pedido.'));
-        this.focusDetail();
+        if (!background) this.focusDetail();
       },
     });
   }
 
   private send(pending: PendingCommand): void {
+    this.detailRead?.unsubscribe();
     this.sending.set(true);
     this.notice.set('');
     this.actionError.set('');
@@ -220,7 +244,8 @@ export class KitchenBoard {
         }
         this.order.set(order);
         this.notice.set(`Pedido #${order.orderId} actualizado: ${this.phases[order.state]}.`);
-        this.loadQueue();
+        if (this.clearOrderUpdates()) this.recheckOrders();
+        else this.loadQueue();
         this.focusDetail();
       },
       error: (error: unknown) => {

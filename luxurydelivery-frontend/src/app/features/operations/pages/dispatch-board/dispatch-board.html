@@ -58,7 +58,7 @@
             }
           </p>
           <div [attr.aria-busy]="queue.isLoading()">
-            @if (queue.isLoading()) {
+            @if (queue.isLoading() && !queue.hasValue()) {
               <p class="mt-4 text-slate-300">Cargando pedidos…</p>
             } @else if (queue.hasValue()) {
               @if (queue.value().items.length) {
@@ -99,7 +99,7 @@
               {{ detail.error() ? readError(detail.error(), 'No se pudo cargar el detalle del pedido en esta sede.') : actionError() }}
             </p>
             <p role="status" class="text-admin-ivory empty:m-0">{{ notice() }}</p>
-            @if (detail.isLoading()) {
+            @if (detail.isLoading() && !detail.hasValue()) {
               <p class="text-slate-300">Cargando detalle…</p>
             }
             @if (retry(); as pending) {
@@ -137,7 +137,7 @@
                             </select>
                           </div>
                           <button type="submit" class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
-                            [disabled]="locked() || needsReload()">Enviar oferta</button>
+                            [disabled]="locked() || needsReload() || detail.isLoading()">Enviar oferta</button>
                         </form>
                       } @else {
                         <p class="text-slate-300">No hay riders elegibles en esta página. Actualiza el tablero para consultar de nuevo.</p>
@@ -161,7 +161,7 @@
                   }
                 </p>
                 <div [attr.aria-busy]="offers.isLoading()">
-                  @if (offers.isLoading()) {
+                  @if (offers.isLoading() && !offers.hasValue()) {
                     <p class="text-slate-300">Cargando ofertas…</p>
                   } @else if (offers.hasValue()) {
                     <ul role="list" class="space-y-2">

@@ -6,12 +6,13 @@ import {
 } from '@angular/core';
 import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, finalize, forkJoin, map, of } from 'rxjs';
+import { catchError, finalize, forkJoin, map, of, tap } from 'rxjs';
 import { Auth } from '../../../../core/services/auth';
 import { Logout } from '../../../auth/logout/logout';
 import { CatalogApi } from '../../../catalog/catalog-api';
 import { ORDER_PHASES } from '../../order-phases';
 import { CreateOffer, DispatchApi, DispatchOffer, DispatchOrder } from '../../services/dispatch-api';
+import { watchOrderUpdates } from '../../services/order-updates';
 
 type PendingOffer = {
   restaurantId: string;
@@ -84,7 +85,13 @@ export class DispatchBoard {
       // In Angular 21, undefined params discard a result but do not abort the active HTTP stream.
       return site && orderId ? { restaurantId: site.restaurantId, orderId, refresh: this.refreshVersion() } : null;
     },
-    stream: ({ params }) => params ? this.api.detail(params.restaurantId, params.orderId) : of(undefined),
+    stream: ({ params }) => params ? this.api.detail(params.restaurantId, params.orderId).pipe(tap(() => {
+      // Automatic reads are paused after a conflict; only a successful manual read unlocks the order.
+      if (this.needsReload()) {
+        this.needsReload.set(false);
+        this.actionError.set('');
+      }
+    })) : of(undefined),
   });
   protected readonly offerable = computed(() => {
     if (!this.site()?.canWrite || !this.detail.hasValue()) return false;
@@ -99,14 +106,29 @@ export class DispatchBoard {
       : null,
     stream: ({ params }) => params ? this.api.eligibleRiders(params.restaurantId, params.page) : of(undefined),
   });
+  private readonly loadedOrderId = computed(() => this.detail.hasValue() ? this.detail.value().orderId : undefined);
   protected readonly offers = rxResource({
     params: () => {
-      if (!this.site()?.canWrite || !this.detail.hasValue()) return null;
-      const { restaurantId, orderId } = this.detail.value();
-      return { restaurantId, orderId, page: this.offerPage(), refresh: this.refreshVersion() };
+      const site = this.site();
+      const orderId = this.loadedOrderId();
+      return site?.canWrite && orderId
+        ? { restaurantId: site.restaurantId, orderId, page: this.offerPage(), refresh: this.refreshVersion() }
+        : null;
     },
     stream: ({ params }) => params ? this.api.offers(params.restaurantId, params.orderId, params.page) : of(undefined),
   });
+  private readonly clearOrderUpdates = watchOrderUpdates(
+    () => this.site()?.restaurantId,
+    () => this.locked() || this.needsReload() || this.queue.isLoading()
+      || this.detail.isLoading() || this.offers.isLoading(),
+    () => {
+      this.queue.reload();
+      if (this.selectedId()) {
+        if (this.site()?.canWrite && this.detail.hasValue()) this.offers.reload();
+        this.detail.reload();
+      }
+    },
+  );
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus());
@@ -128,14 +150,14 @@ export class DispatchBoard {
 
   protected refresh(): void {
     if (this.sending()) return;
-    this.needsReload.set(false);
-    if (!this.retry()) this.actionError.set('');
+    this.clearOrderUpdates();
+    if (!this.retry() && !this.needsReload()) this.actionError.set('');
     this.notice.set('');
     this.refreshVersion.update((version) => version + 1);
   }
 
   protected submitOffer(riderId: string): void {
-    if (this.locked() || this.needsReload() || !this.offerable() || !this.detail.hasValue()
+    if (this.locked() || this.needsReload() || this.detail.isLoading() || !this.offerable() || !this.detail.hasValue()
       || !this.riders.hasValue() || !this.riders.value().items.some((rider) => rider.riderId === riderId)) return;
     const { restaurantId, orderId, version } = this.detail.value();
     this.send({
@@ -188,6 +210,7 @@ export class DispatchBoard {
         this.retry.set(null);
         this.offerPage.set(0);
         this.riderPage.set(0);
+        this.clearOrderUpdates();
         this.refreshVersion.update((version) => version + 1);
         this.notice.set(`Oferta registrada para el rider #${offer.riderId}: ${this.offerStatuses[offer.status]}.`);
         this.focusDetail();

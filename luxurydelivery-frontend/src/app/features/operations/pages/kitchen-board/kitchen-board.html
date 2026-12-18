@@ -49,7 +49,7 @@
             [disabled]="locked()" (click)="reload()">Recargar cola y detalle</button>
         </div>
         <p role="alert" class="text-rose-200 not-empty:mt-4">{{ queueError() }}</p>
-        @if (loadingQueue()) {
+        @if (loadingQueue() && !queue()) {
           <p class="mt-4 text-slate-300">Cargando pedidos…</p>
         } @else if (queue(); as page) {
           @if (page.items.length) {
@@ -94,7 +94,7 @@
           </header>
           <p role="alert" class="text-rose-200 empty:m-0">{{ detailError() || actionError() }}</p>
           <p role="status" class="text-admin-ivory empty:m-0">{{ notice() }}</p>
-          @if (loadingDetail()) {
+          @if (loadingDetail() && !order()) {
             <p class="text-slate-300">Cargando detalle…</p>
           }
           @if (order(); as current) {

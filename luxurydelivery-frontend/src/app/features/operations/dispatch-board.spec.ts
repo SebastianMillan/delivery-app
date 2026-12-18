@@ -12,6 +12,7 @@ import { Auth } from '../../core/services/auth';
 import { API_BASE_URL } from '../../core/tokens/api-base-url.token';
 import { operationsKitchenRoutes } from './operations-kitchen.routes.enabled';
 import { CreateOffer, DispatchOffer, DispatchOrder } from './services/dispatch-api';
+import { EventSourceDouble } from './testing/event-source-double.spec';
 
 const route = '/operations/dispatch';
 const orders = '/api/v1/orders';
@@ -27,6 +28,7 @@ const fixture: DispatchOrder = {
 
 describe('Despacho conectado a v1', () => {
   let harness: RouterTestingHarness;
+  let sources: EventSourceDouble[];
   let requests: HttpRequest<unknown>[];
   let current: DispatchOrder;
   let offer: DispatchOffer | null;
@@ -37,6 +39,7 @@ describe('Despacho conectado a v1', () => {
   let detailResponse: Subject<HttpResponse<unknown>> | undefined;
 
   beforeEach(() => {
+    sources = EventSourceDouble.install();
     requests = [];
     current = { ...fixture };
     offer = null;
@@ -167,12 +170,14 @@ describe('Despacho conectado a v1', () => {
   it('no registra despacho fuera de la configuración opt-in', async () => {
     await open(false, false);
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fdashboard');
+    expect(sources).toEqual([]);
   });
 
   it('protege la ruta con la sesión del panel', async () => {
     await open(false);
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Foperations%2Fdispatch');
     expect(requests.map(({ url }) => url)).toEqual(['/api/auth/session/refresh']);
+    expect(sources).toEqual([]);
   });
 
   it('acota por sede y nunca consulta riders ni historial para un lector, aunque el detalle anuncie CREATE_OFFER', async () => {
@@ -209,6 +214,26 @@ describe('Despacho conectado a v1', () => {
     expect(requests.some(({ url }) => url === offersUrl || url === ridersUrl)).toBeFalse();
   });
 
+  it('relee cola, detalle e historial al invalidar y cierra el stream al desmontar', async () => {
+    await open();
+    await click(`Pedido #${orderId}`);
+    await click('Siguiente', pagination('Páginas de riders'));
+    chooseRider();
+    const requestCount = requests.length;
+    current = { ...current, version: 4, dispatchStatus: 'OFFERED' };
+    sources[0].invalidate();
+    await render();
+    expect(requests.slice(requestCount).map(({ url }) => url)).toEqual(jasmine.arrayWithExactContents([
+      orders, orderUrl, offersUrl,
+    ]));
+    expect(text()).toContain('Versión 4');
+    expect(harness.routeNativeElement!.querySelector<HTMLSelectElement>('#dispatch-rider')?.value).toBe(riderId);
+    expect(commands()).toEqual([]);
+
+    harness.fixture.destroy();
+    expect(sources[0].close).toHaveBeenCalledTimes(1);
+  });
+
   it('mantiene el mismo comando tras un 408 y confirma contra el historial', async () => {
     await open();
     await click(`Pedido #${orderId}`);
@@ -225,6 +250,10 @@ describe('Despacho conectado a v1', () => {
     expect(text()).not.toContain('Oferta registrada');
     expect(siteSelect().disabled).toBeTrue();
     current = { ...current, version: 4, dispatchStatus: 'ASSIGNED' };
+    const requestCount = requests.length;
+    sources[0].invalidate();
+    await render();
+    expect(requests.length).toBe(requestCount);
     await click('Actualizar tablero');
     expect(text()).toContain('Versión 4');
     writeStatus = 200;
@@ -246,6 +275,10 @@ describe('Despacho conectado a v1', () => {
     expect(button('Enviar oferta').disabled).toBeTrue();
     expect(text()).toContain('Actualiza el tablero antes de decidir otra oferta');
     expect(text()).not.toContain('Reenviar la misma oferta');
+    let requestCount = requests.length;
+    sources[0].invalidate();
+    await render();
+    expect(requests.length).toBe(requestCount);
     detailStatus = 500;
     await click('Actualizar tablero');
     expect(text()).not.toContain('Enviar oferta');
@@ -253,6 +286,10 @@ describe('Despacho conectado a v1', () => {
     detailStatus = 200;
     writeStatus = 201;
     current = { ...current, version: 4 };
+    requestCount = requests.length;
+    sources[0].invalidate();
+    await render();
+    expect(requests.length).toBe(requestCount);
     await click('Actualizar tablero');
     chooseRider();
     await click('Enviar oferta');
