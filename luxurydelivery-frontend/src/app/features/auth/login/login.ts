@@ -45,8 +45,9 @@ export class Login {
       next: (profile) => {
         const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
         const canReturn = returnUrl && /^\/(?:carta|dashboard|profile|products|management\/[a-z]+)$/.test(returnUrl);
-        const kitchenReturn = operationsKitchenRoutes.length > 0 && isDevMode() && returnUrl === '/operations/kitchen';
-        const destination = kitchenReturn ? returnUrl : profile.roles.includes('ADMIN')
+        const operationsReturn = returnUrl && isDevMode()
+          && operationsKitchenRoutes.some(({ path }) => returnUrl === `/${path}`);
+        const destination = operationsReturn ? returnUrl : profile.roles.includes('ADMIN')
           ? canReturn ? returnUrl : '/dashboard'
           : returnUrl === '/profile' ? '/profile' : '/carta';
         this.form.controls.password.reset();

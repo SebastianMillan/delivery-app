@@ -58,3 +58,22 @@ con `demo.cocina`: selecciona el pedido, acéptalo y márcalo listo. Para compro
 el rechazo, crea otro pedido e indica el motivo al rechazarlo. Si dos sesiones
 editan la misma versión, la segunda debe recargar el detalle antes de actuar.
 La demo con mocks se inicia aparte con `npm start -- --configuration operations-demo`.
+
+## Probar despacho, recogida y entrega con PIN
+
+Arranca la [API de DSP-02](../luxurydelivery/dispatch-02.md) con una base de pruebas
+PostgreSQL/PostGIS, cuentas sintéticas y un pedido activo. Usa la configuración
+`operations-kitchen` del panel para abrir también
+[Despacho](http://localhost:4200/operations/dispatch). Inicia sesión con una cuenta
+con `dispatch:write` en la sede del pedido.
+
+1. Con la [app de reparto en modo `dispatch`](../luxurydelivery-rider-app/README.md),
+   marca al rider disponible en la sede.
+2. En **Despacho**, abre el pedido, elige el rider y envía la oferta. La oferta
+   debe aparecer en el historial y en la bandeja del rider.
+3. En reparto, acepta la oferta. Cuando cocina marque el pedido listo, actualiza
+   el encargo y confirma la recogida.
+4. En la [app cliente con `checkout-v1`](../luxurydelivery-customer-app/README.md#consultar-el-pin-de-recepción-cli-03-opt-in),
+   abre el mismo pedido con la cuenta titular y consulta el PIN. Con ese PIN,
+   confirma la entrega en reparto. Al actualizar, el cliente ve **Entregado**
+   y ya no puede consultar el PIN.

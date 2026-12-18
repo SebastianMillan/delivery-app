@@ -1,0 +1,208 @@
+<main class="min-h-dvh bg-admin-canvas px-4 py-6 sm:px-8 sm:py-10">
+  <div class="mx-auto max-w-6xl space-y-6">
+    <header class="rounded-2xl border border-admin-gold/20 bg-admin-panel p-6 sm:p-8">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p class="admin-eyebrow">Operaciones · Conexión local</p>
+          <h1 #heading tabindex="-1" class="admin-focus mt-2 font-display text-4xl text-admin-ivory">Despacho</h1>
+          <p class="mt-3 max-w-prose text-slate-300">Consulta los pedidos de tu sede y ofrece la entrega a un rider en turno.</p>
+        </div>
+        <nav aria-label="Operaciones y cuenta" class="flex flex-wrap gap-2">
+          <a routerLink="/operations/kitchen" class="admin-focus inline-flex min-h-11 items-center rounded-lg px-3 text-admin-gold">Cocina</a>
+          <a routerLink="/profile" class="admin-focus inline-flex min-h-11 items-center rounded-lg px-3 text-admin-gold">Mi perfil</a>
+          <app-logout />
+        </nav>
+      </div>
+
+      <p role="alert" class="text-rose-200 not-empty:mt-4">
+        @if (sites.error(); as error) {
+          {{ readError(error, 'No se pudieron consultar tus sedes.') }}
+        }
+      </p>
+      @if (sites.isLoading()) {
+        <p class="mt-4 text-slate-300">Consultando tus sedes…</p>
+      } @else if (sites.error()) {
+        <button type="button" class="admin-focus mt-2 min-h-11 rounded-lg border border-white/20 px-4"
+          (click)="sites.reload()">Reintentar consulta de sedes</button>
+      } @else if (site(); as currentSite) {
+        <div class="admin-field mt-5 max-w-xs">
+          <label for="dispatch-site">Sede de despacho</label>
+          <select #siteSelect id="dispatch-site" class="admin-input" [disabled]="locked()"
+            [value]="currentSite.restaurantId" (change)="selectSite(siteSelect.value)">
+            @for (site of sites.value(); track site.restaurantId) {
+              <option [value]="site.restaurantId" [selected]="site.restaurantId === currentSite.restaurantId">
+                {{ (siteNames.hasValue() && siteNames.value().get(site.restaurantId)) || 'Sede #' + site.restaurantId }}
+              </option>
+            }
+          </select>
+        </div>
+        @if (!currentSite.canWrite) {
+          <p class="mt-3 text-sm text-slate-300">Solo lectura en esta sede. Puedes consultar los pedidos.</p>
+        }
+      } @else {
+        <p class="mt-4 rounded-xl border border-dashed border-white/20 p-5 text-slate-300">Tu cuenta no tiene sedes con acceso a despacho.</p>
+      }
+    </header>
+
+    @if (site()) {
+      <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <section>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-display text-2xl text-admin-ivory">Cola de despacho</h2>
+            <button #refreshButton type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 text-sm font-medium hover:bg-white/10 disabled:opacity-50"
+              [disabled]="sending()" (click)="refresh()">Actualizar tablero</button>
+          </div>
+          <p role="alert" class="text-rose-200 not-empty:mt-4">
+            @if (queue.error(); as error) {
+              {{ readError(error, 'No se pudo cargar la cola de despacho.') }}
+            }
+          </p>
+          <div [attr.aria-busy]="queue.isLoading()">
+            @if (queue.isLoading()) {
+              <p class="mt-4 text-slate-300">Cargando pedidos…</p>
+            } @else if (queue.hasValue()) {
+              @if (queue.value().items.length) {
+                <ul role="list" class="mt-4 grid gap-2">
+                  @for (item of queue.value().items; track item.orderId) {
+                    <li>
+                      <button type="button" class="admin-focus flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-admin-panel px-4 py-3 text-left hover:border-admin-gold/60 disabled:opacity-70 aria-pressed:border-admin-gold"
+                        [disabled]="locked()" [attr.aria-pressed]="selectedId() === item.orderId" (click)="openOrder(item.orderId)">
+                        <span class="font-semibold text-admin-ivory">Pedido #{{ item.orderId }}</span>
+                        <span class="text-sm text-slate-300">{{ phases[item.state] }}</span>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p class="mt-4 rounded-xl border border-dashed border-white/20 p-5 text-slate-300">No hay pedidos de despacho en esta página.</p>
+              }
+            }
+            <ng-container *ngTemplateOutlet="pagination; context: {
+              label: 'Páginas de pedidos', page: queuePage, next: queue.hasValue() && queue.value().hasNext, busy: locked() || queue.isLoading()
+            }" />
+          </div>
+        </section>
+
+        @if (selectedId()) {
+          <article class="min-w-0 space-y-4 rounded-2xl border border-white/10 bg-admin-panel p-5 sm:p-6">
+            <header>
+              <h2 #detailHeading tabindex="-1" class="admin-focus font-display text-2xl text-admin-ivory">
+                Detalle del pedido #{{ selectedId() }}
+              </h2>
+              @if (detail.hasValue()) {
+                @let order = detail.value();
+                <p class="mt-1 text-sm tabular-nums text-slate-300">Sede #{{ order.restaurantId }} · Versión {{ order.version }}</p>
+                <p class="mt-2 text-admin-gold">{{ phases[order.state] }} · {{ dispatchStatuses[order.dispatchStatus] }}</p>
+              }
+            </header>
+            <p role="alert" class="text-rose-200 empty:m-0">
+              {{ detail.error() ? readError(detail.error(), 'No se pudo cargar el detalle del pedido en esta sede.') : actionError() }}
+            </p>
+            <p role="status" class="text-admin-ivory empty:m-0">{{ notice() }}</p>
+            @if (detail.isLoading()) {
+              <p class="text-slate-300">Cargando detalle…</p>
+            }
+            @if (retry(); as pending) {
+              <button type="button" class="admin-focus min-h-11 rounded-lg border border-admin-gold/50 px-4 text-admin-gold disabled:opacity-50"
+                [disabled]="sending()" (click)="retryOffer()">Reenviar la misma oferta al rider #{{ pending.command.riderId }}</button>
+            }
+            @if (sending()) {
+              <p class="text-slate-300">Enviando la oferta…</p>
+            }
+
+            @if (detail.hasValue() && site()?.canWrite) {
+              @if (offerable()) {
+                <section class="space-y-2 border-t border-white/10 pt-4">
+                  <h3 id="dispatch-issue" class="font-display text-lg text-admin-ivory">Nueva oferta</h3>
+                  <p role="alert" class="text-rose-200 empty:m-0">
+                    @if (riders.error(); as error) {
+                      {{ readError(error, 'No se pudieron consultar los riders elegibles.') }}
+                    }
+                  </p>
+                  <div [attr.aria-busy]="riders.isLoading()">
+                    @if (riders.isLoading()) {
+                      <p class="text-slate-300">Buscando riders elegibles…</p>
+                    } @else if (riders.hasValue()) {
+                      @if (riders.value().items.length) {
+                        <form class="space-y-3" method="post" aria-labelledby="dispatch-issue"
+                          (submit)="$event.preventDefault(); submitOffer(riderSelect.value)">
+                          <div class="admin-field">
+                            <label for="dispatch-rider">Rider elegible (obligatorio)</label>
+                            <select #riderSelect id="dispatch-rider" name="riderId" class="admin-input" required
+                              [disabled]="locked() || needsReload()">
+                              <option value="" selected disabled>Elige un rider</option>
+                              @for (rider of riders.value().items; track rider.riderId) {
+                                <option [value]="rider.riderId">Rider #{{ rider.riderId }}</option>
+                              }
+                            </select>
+                          </div>
+                          <button type="submit" class="admin-focus min-h-11 rounded-lg bg-admin-gold px-4 font-semibold text-slate-950 hover:bg-amber-100 disabled:opacity-50"
+                            [disabled]="locked() || needsReload()">Enviar oferta</button>
+                        </form>
+                      } @else {
+                        <p class="text-slate-300">No hay riders elegibles en esta página. Actualiza el tablero para consultar de nuevo.</p>
+                      }
+                    }
+                    <ng-container *ngTemplateOutlet="pagination; context: {
+                      label: 'Páginas de riders', page: riderPage, next: riders.hasValue() && riders.value().hasNext,
+                      busy: locked() || riders.isLoading()
+                    }" />
+                  </div>
+                </section>
+              } @else {
+                <p class="text-slate-300">Este pedido no admite nuevas ofertas en su estado actual.</p>
+              }
+
+              <section class="space-y-2 border-t border-white/10 pt-4">
+                <h3 class="font-display text-lg text-admin-ivory">Historial de ofertas</h3>
+                <p role="alert" class="text-rose-200 empty:m-0">
+                  @if (offers.error(); as error) {
+                    {{ readError(error, 'No se pudo cargar el historial de ofertas.') }}
+                  }
+                </p>
+                <div [attr.aria-busy]="offers.isLoading()">
+                  @if (offers.isLoading()) {
+                    <p class="text-slate-300">Cargando ofertas…</p>
+                  } @else if (offers.hasValue()) {
+                    <ul role="list" class="space-y-2">
+                      @for (offer of offers.value().items; track offer.offerId) {
+                        <li class="rounded-lg border border-white/10 px-4 py-3">
+                          <div class="flex flex-wrap justify-between gap-2">
+                            <span class="font-medium text-admin-ivory">Rider #{{ offer.riderId }}</span>
+                            <span class="text-admin-gold">{{ offerStatuses[offer.status] }}</span>
+                          </div>
+                          <p class="mt-1 text-sm tabular-nums text-slate-300">
+                            Caducidad: <time [attr.datetime]="offer.expiresAt">{{ offer.expiresAt | date:'dd/MM/yyyy HH:mm:ss':'UTC' }} UTC</time>
+                          </p>
+                        </li>
+                      } @empty {
+                        <li class="text-slate-300">No hay ofertas en esta página.</li>
+                      }
+                    </ul>
+                  }
+                  <ng-container *ngTemplateOutlet="pagination; context: {
+                    label: 'Páginas de ofertas', page: offerPage, next: offers.hasValue() && offers.value().hasNext, busy: offers.isLoading()
+                  }" />
+                </div>
+              </section>
+            }
+          </article>
+        } @else {
+          <p class="rounded-xl border border-dashed border-white/20 p-5 text-slate-300">Selecciona un pedido de la cola para ver su detalle.</p>
+        }
+      </div>
+    }
+  </div>
+</main>
+
+<ng-template #pagination let-label="label" let-page="page" let-next="next" let-busy="busy">
+  @if (page() > 0 || next) {
+    <nav [attr.aria-label]="label" class="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-300">
+      <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 disabled:opacity-50"
+        [disabled]="busy || page() === 0" (click)="page.set(page() - 1)">Anterior</button>
+      <span>Página {{ page() + 1 }}</span>
+      <button type="button" class="admin-focus min-h-11 rounded-lg border border-white/20 px-4 disabled:opacity-50"
+        [disabled]="busy || !next" (click)="page.set(page() + 1)">Siguiente</button>
+    </nav>
+  }
+</ng-template>

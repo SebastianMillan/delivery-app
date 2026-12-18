@@ -10,4 +10,11 @@ export const operationsKitchenRoutes: Routes = [
     loadComponent: () => import('./pages/kitchen-board/kitchen-board').then((module) => module.KitchenBoard),
     title: 'Cocina | Luxury Delivery',
   },
+  {
+    path: 'operations/dispatch',
+    canMatch: [() => isDevMode()],
+    canActivate: [authGuard],
+    loadComponent: () => import('./pages/dispatch-board/dispatch-board').then((module) => module.DispatchBoard),
+    title: 'Despacho | Luxury Delivery',
+  },
 ];
