@@ -4,7 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { finalize } from 'rxjs';
+import { appConfigValues } from '../../../core/config/app-config';
 import { Auth } from '../../../core/services/auth';
+import { API_BASE_URL } from '../../../core/tokens/api-base-url.token';
 import { operationsKitchenRoutes } from '../../operations/operations-kitchen.routes';
 
 @Component({
@@ -18,7 +20,12 @@ export class Login {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly apiBaseUrl = inject(API_BASE_URL);
 
+  readonly keycloakLoginUrl = appConfigValues.keycloakLogin && this.apiBaseUrl === '/api'
+    ? `${this.apiBaseUrl}/auth/session/oauth2/authorization/keycloak` : null;
+  readonly keycloakError = this.keycloakLoginUrl !== null
+    && ['complete', 'failed'].includes(this.route.snapshot.queryParamMap.get('oidc') ?? '');
   readonly form = inject(NonNullableFormBuilder).group({
     username: ['', [Validators.required, Validators.maxLength(255)]],
     password: ['', [Validators.required, Validators.maxLength(255)]]

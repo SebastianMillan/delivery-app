@@ -14,6 +14,11 @@
     <section class="p-6 sm:p-8 md:p-10" aria-labelledby="login-title">
       <h1 id="login-title" class="font-display text-4xl leading-tight tracking-tight text-admin-ivory">Iniciar sesión</h1>
       <p class="mt-2 text-sm text-slate-300">Accede con tu cuenta de Luxury Delivery.</p>
+      @if (keycloakError) {
+        <p role="alert" class="mt-4 rounded-lg border border-rose-300/25 bg-rose-300/8 px-3 py-2 text-sm text-rose-200">
+          No se pudo iniciar sesión con Keycloak. Inténtalo de nuevo o accede con tu usuario y contraseña.
+        </p>
+      }
       <form class="mt-7 grid gap-4" [formGroup]="form" (ngSubmit)="submit()" [attr.aria-busy]="pending()">
         <label class="admin-field" for="login-username">Usuario</label>
         <input id="login-username" class="admin-input -mt-2" formControlName="username" autocomplete="username"
@@ -40,6 +45,12 @@
           <i class="pi pi-arrow-right text-xs" aria-hidden="true"></i>
         </button>
       </form>
+      @if (keycloakLoginUrl; as url) {
+        <a [href]="url"
+          class="admin-focus mt-4 flex min-h-11 items-center justify-center rounded-lg border border-white/15 px-4 text-sm font-semibold text-admin-ivory hover:bg-white/10">
+          Entrar con Keycloak local
+        </a>
+      }
     </section>
   </div>
 </main>

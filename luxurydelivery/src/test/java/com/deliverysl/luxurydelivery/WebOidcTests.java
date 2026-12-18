@@ -12,6 +12,8 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,6 +27,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
@@ -86,14 +89,16 @@ class WebOidcTests {
 
     @DynamicPropertySource
     static void sandbox(DynamicPropertyRegistry registry) throws Exception {
-        key = new RSAKeyGenerator(2048).keyID("test").generate();
-        otherKey = new RSAKeyGenerator(2048).keyID(key.getKeyID()).generate();
-        provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        issuer = "http://127.0.0.1:" + provider.getAddress().getPort() + REALM;
-        provider.createContext(ENDPOINTS + "/certs",
-                exchange -> reply(exchange, 200, new JWKSet(key.toPublicJWK()).toString()));
-        provider.createContext(ENDPOINTS + "/token", WebOidcTests::exchangeCode);
-        provider.start();
+        if (provider == null) {
+            key = new RSAKeyGenerator(2048).keyID("test").generate();
+            otherKey = new RSAKeyGenerator(2048).keyID(key.getKeyID()).generate();
+            provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            issuer = "http://127.0.0.1:" + provider.getAddress().getPort() + REALM;
+            provider.createContext(ENDPOINTS + "/certs",
+                    exchange -> reply(exchange, 200, new JWKSet(key.toPublicJWK()).toString()));
+            provider.createContext(ENDPOINTS + "/token", WebOidcTests::exchangeCode);
+            provider.start();
+        }
         registry.add("app.auth.web.issuer", () -> issuer);
     }
 
@@ -175,8 +180,50 @@ class WebOidcTests {
         rejected(callback(start(), invalidClaim));
     }
 
+    @Nested
+    @TestPropertySource(properties = {
+            "app.auth.web.panel-origin=http://localhost:8413",
+            "spring.datasource.url=jdbc:h2:mem:web_oidc_panel"
+    })
+    class Panel {
+        @BeforeEach
+        void usePanelContext(@Autowired MockMvc panelMvc, @Autowired JdbcTemplate panelJdbc,
+                             @Autowired JsonMapper panelJson) {
+            mvc = panelMvc;
+            jdbc = panelJdbc;
+            json = panelJson;
+        }
+
+        @Test
+        void optsIntoFixedSameOriginReturnsWithoutLeakingProviderDetails() throws Exception {
+            String redirect = "http://localhost:8413" + CALLBACK;
+            callback(startAt(redirect), "valid").andExpect(status().isSeeOther())
+                    .andExpect(header().string(HttpHeaders.LOCATION, "/login?oidc=failed"))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                    .andExpect(cookie().doesNotExist("luxury_session"))
+                    .andExpect(content().string(""));
+
+            link(issuer, SUBJECT, 101);
+            var cookie = callback(startAt(redirect), "valid").andExpect(status().isSeeOther())
+                    .andExpect(header().string(HttpHeaders.LOCATION, "/login?oidc=complete"))
+                    .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                    .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                    .andExpect(content().string(""))
+                    .andReturn().getResponse().getCookie("luxury_session");
+            assertNotNull(cookie);
+            authGet("/api/v1/me", access(cookie)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.globalRoles[0]").value("CLIENT"));
+        }
+    }
+
     private Flow start(Cookie... cookies) throws Exception {
-        var request = get(START).param("redirect_uri", "http://untrusted.example/callback");
+        return startAt(REDIRECT_URI, cookies);
+    }
+
+    private Flow startAt(String expectedRedirect, Cookie... cookies) throws Exception {
+        var request = get(START).param("redirect_uri", "http://untrusted.example/callback")
+                .header("X-Forwarded-Host", "untrusted.example");
         if (cookies.length > 0) {
             request.cookie(cookies);
         }
@@ -188,7 +235,7 @@ class WebOidcTests {
         assertEquals(issuer + "/protocol/openid-connect/auth", target.toString().split("\\?", 2)[0]);
         var query = parameters(target.getRawQuery());
         assertEquals(CLIENT, query.get("client_id"));
-        assertEquals(REDIRECT_URI, query.get("redirect_uri"));
+        assertEquals(expectedRedirect, query.get("redirect_uri"));
         assertEquals("S256", query.get("code_challenge_method"));
         assertEquals("openid", query.get("scope"));
         assertNotNull(query.get("nonce"));
@@ -209,8 +256,10 @@ class WebOidcTests {
     private ResultActions callback(Flow flow, String token) throws Exception {
         String code = issue(flow, token);
         try {
-            return mvc.perform(get(REDIRECT_URI).session(flow.session()).param("state", flow.query().get("state"))
-                    .param("code", code));
+            return mvc.perform(get(flow.query().get("redirect_uri")).session(flow.session())
+                    .param("state", flow.query().get("state")).param("code", code)
+                    .param("returnUrl", "https://untrusted.example")
+                    .header("Forwarded", "host=untrusted.example;proto=https"));
         } finally {
             assertNull(grants.remove(code), "The callback should reach the synthetic token endpoint");
         }
@@ -262,7 +311,7 @@ class WebOidcTests {
         var id = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
         id.sign(new RSASSASigner("signature".equals(token) ? otherKey : key));
         String code = UUID.randomUUID().toString();
-        grants.put(code, new Grant(flow.query().get("code_challenge"), id.serialize()));
+        grants.put(code, new Grant(flow.query().get("redirect_uri"), flow.query().get("code_challenge"), id.serialize()));
         return code;
     }
 
@@ -270,7 +319,7 @@ class WebOidcTests {
         var form = parameters(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
         Grant grant = form.containsKey("code") ? grants.remove(form.get("code")) : null;
         if (!"POST".equals(exchange.getRequestMethod()) || !BASIC.equals(exchange.getRequestHeaders().getFirst("Authorization"))
-                || !REDIRECT_URI.equals(form.get("redirect_uri")) || grant == null
+                || grant == null || !grant.redirectUri().equals(form.get("redirect_uri"))
                 || !grant.challenge().equals(challenge(form.getOrDefault("code_verifier", "")))) {
             reply(exchange, 400, "{\"error\":\"invalid_grant\"}");
             return;
@@ -312,5 +361,5 @@ class WebOidcTests {
 
     private record Flow(MockHttpSession session, Map<String, String> query) {}
 
-    private record Grant(String challenge, String idToken) {}
+    private record Grant(String redirectUri, String challenge, String idToken) {}
 }

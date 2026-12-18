@@ -51,6 +51,12 @@
               "extractLicenses": false,
               "sourceMap": true
             },
+            "panel-oidc": {
+              "define": {
+                "ADMIN_API_BASE_URL": "\"/api\"",
+                "ADMIN_KEYCLOAK_LOGIN": "true"
+              }
+            },
             "operations-demo": {
               "outputPath": "dist/luxurydelivery-frontend-operations-demo",
               "fileReplacements": [
@@ -80,6 +86,11 @@
             },
             "development": {
               "buildTarget": "luxurydelivery-frontend:build:development"
+            },
+            "panel-oidc": {
+              "buildTarget": "luxurydelivery-frontend:build:development,panel-oidc",
+              "proxyConfig": "proxy.oidc.conf.cjs",
+              "port": 8280
             },
             "operations-demo": {
               "buildTarget": "luxurydelivery-frontend:build:development,operations-demo"

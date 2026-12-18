@@ -39,6 +39,7 @@ import org.springframework.util.StringUtils;
 import java.net.URI;
 
 import static jakarta.servlet.http.HttpServletResponse.SC_NO_CONTENT;
+import static jakarta.servlet.http.HttpServletResponse.SC_SEE_OTHER;
 import static jakarta.servlet.http.HttpServletResponse.SC_UNAUTHORIZED;
 
 @Configuration(proxyBeanMethods = false)
@@ -60,7 +61,8 @@ class WebOidcConfig {
     @Order(2)
     SecurityFilterChain webOidcFilterChain(HttpSecurity http,
                                           @Value("${app.auth.web.issuer}") String issuer,
-                                          @Value("${app.auth.web.client-secret}") String secret) throws Exception {
+                                          @Value("${app.auth.web.client-secret}") String secret,
+                                          @Value("${app.auth.web.panel-origin:}") String panelOrigin) throws Exception {
         URI issuerUri = URI.create(issuer);
         Assert.isTrue("http".equals(issuerUri.getScheme())
                         && ("localhost".equals(issuerUri.getHost()) || "127.0.0.1".equals(issuerUri.getHost()))
@@ -69,13 +71,17 @@ class WebOidcConfig {
                 "Web OIDC issuer must be a local Keycloak realm");
         Assert.hasText(secret, "Web OIDC client secret is required");
 
+        boolean panel = !panelOrigin.isEmpty();
+        Assert.isTrue(!panel || (panelOrigin.matches("http://(?:localhost|127\\.0\\.0\\.1):[1-9][0-9]{0,4}")
+                        && URI.create(panelOrigin).getPort() <= 65535),
+                "Web OIDC panel origin must be an HTTP loopback origin with an explicit port");
         String endpoints = issuer + "/protocol/openid-connect";
         var clients = new InMemoryClientRegistrationRepository(ClientRegistration.withRegistrationId(REGISTRATION)
                 .clientId("delivery-web")
                 .clientSecret(secret)
                 .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
                 .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-                .redirectUri(REDIRECT_URI)
+                .redirectUri(panel ? panelOrigin + CALLBACK : REDIRECT_URI)
                 .scope("openid")
                 .issuerUri(issuer)
                 .authorizationUri(endpoints + "/auth")
@@ -100,19 +106,20 @@ class WebOidcConfig {
                                 .authorizationRequestRepository(new BrowserAuthorizationRequests()))
                         .loginPage(START)
                         .loginProcessingUrl(CALLBACK)
-                        .successHandler(this::complete)
+                        .successHandler((request, response, authentication) -> complete(request, response, authentication, panel))
                         .failureHandler((request, response, error) -> {
                             discardExchange(request, response);
-                            response.setStatus(SC_UNAUTHORIZED);
+                            finish(response, panel, false);
                         }))
                 .build();
     }
 
-    private void complete(HttpServletRequest request, HttpServletResponse response, Authentication authentication) {
+    private void complete(HttpServletRequest request, HttpServletResponse response, Authentication authentication,
+                          boolean panel) {
         discardExchange(request, response);
         if (!(authentication.getPrincipal() instanceof OidcUser identity)
                 || !StringUtils.hasText(identity.getSubject())) {
-            response.setStatus(SC_UNAUTHORIZED);
+            finish(response, panel, false);
             return;
         }
 
@@ -122,7 +129,7 @@ class WebOidcConfig {
                     identity.getSubject()).orElseThrow(() -> new AccessDeniedException("Unlinked external identity"));
             user = access.requireActiveAccount(userId);
         } catch (AccessDeniedException e) {
-            response.setStatus(SC_UNAUTHORIZED);
+            finish(response, panel, false);
             return;
         }
 
@@ -130,7 +137,16 @@ class WebOidcConfig {
         var session = sessions.openBrowserSession(user);
         sessions.revokeBrowserSession(previousToken);
         response.addHeader(HttpHeaders.SET_COOKIE, browserSessions.sessionCookie(session).toString());
-        response.setStatus(SC_NO_CONTENT);
+        finish(response, panel, true);
+    }
+
+    private static void finish(HttpServletResponse response, boolean panel, boolean signedIn) {
+        if (panel) {
+            response.setHeader(HttpHeaders.LOCATION, signedIn ? "/login?oidc=complete" : "/login?oidc=failed");
+            response.setStatus(SC_SEE_OTHER);
+        } else {
+            response.setStatus(signedIn ? SC_NO_CONTENT : SC_UNAUTHORIZED);
+        }
     }
 
     private static void discardExchange(HttpServletRequest request, HttpServletResponse response) {

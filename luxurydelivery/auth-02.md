@@ -38,4 +38,24 @@ En el H2 de esa instancia crea el vínculo de ensayo descrito arriba con el `sub
 
 Para comprobar la restauración, envía `POST /auth/session/refresh` con la cookie recibida y la cabecera `X-Session-Request: 1`. Usa el Bearer local devuelto en `GET /api/v1/me`. `POST /auth/session/logout`, con la misma cookie y cabecera, invalida esa sesión y sus Bearer asociados. Los roles del proveedor se ignoran. El perfil se enlaza a loopback y reutiliza las rutas y protecciones de sesión existentes.
 
-Este corte termina el intercambio OIDC y emite la sesión de la aplicación. La integración con el panel, el cierre o refresh en el proveedor y el aprovisionamiento real del vínculo quedan pendientes. Eliminar el vínculo impide nuevos logins OIDC; una sesión web ya emitida requiere baja de la cuenta, sustitución o logout local para revocarla antes de su caducidad.
+### Acceso desde el panel local
+
+Arranca el sandbox. Para dejar `localhost:8280` al panel, inicia la API en otro puerto libre, por ejemplo `8080`. Usa las mismas variables `JWT_SECRET` y `AUTH_SANDBOX_WEB_SECRET` del arranque directo. Desde `luxurydelivery/`:
+
+```bash
+SERVER_PORT=8080 APP_AUTH_WEB_PANEL_ORIGIN=http://localhost:8280 \
+  ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo,web-oidc
+```
+
+Aprovisiona el mismo vínculo de ensayo en la base de esa API. En otra terminal, desde `luxurydelivery-frontend/`:
+
+```bash
+npm ci
+PANEL_API_PROXY_TARGET=http://127.0.0.1:8080 npm start -- --configuration panel-oidc
+```
+
+Abre [el acceso del panel](http://localhost:8280/login) y elige **Entrar con Keycloak local**. El proxy envía el callback registrado a la API; el navegador recibe la cookie HttpOnly en `/api/auth/session`. El callback vuelve a `/login` en el mismo origen y el panel restaura la sesión y aplica los permisos locales. Una identidad sin vínculo activo, aunque coincida el correo, vuelve al mismo acceso con un mensaje genérico. El enlace solo aparece en la variante `panel-oidc`.
+
+`APP_AUTH_WEB_PANEL_ORIGIN` acepta un origen HTTP de loopback con puerto explícito y sin ruta. Si cambias el origen del panel, registra el callback exacto correspondiente en el cliente `delivery-web` de la fixture y recrea el sandbox. Si dejas la variable sin configurar, el callback directo conserva sus respuestas `204` y `401`.
+
+**Cerrar sesión** revoca la sesión local y sus Bearer, sin cerrar la sesión de Keycloak. Eliminar el vínculo impide nuevos logins OIDC; una sesión web ya emitida requiere baja de la cuenta, sustitución o logout local para revocarla antes de su caducidad. El aprovisionamiento de vínculos reales y la revocación iniciada por el proveedor quedan pendientes.
