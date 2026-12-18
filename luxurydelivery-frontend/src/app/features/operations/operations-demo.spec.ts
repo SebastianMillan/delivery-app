@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { of } from 'rxjs';
 import { routes } from '../../app.routes';
 import { Auth } from '../../core/services/auth';
+import { API_BASE_URL } from '../../core/tokens/api-base-url.token';
 import { Login } from '../auth/login/login';
 import { operationsDemoRoutes } from './operations-demo.routes.enabled';
 import { OperationsBoard } from './pages/operations-board/operations-board';
@@ -22,6 +23,7 @@ describe('Demo de operaciones', () => {
       providers: [
         provideRouter(demoEnabled ? [...operationsDemoRoutes, ...routes] : routes),
         { provide: Auth, useValue: { restore: restoreSession } },
+        { provide: API_BASE_URL, useValue: '/api' },
       ],
     });
     harness = await RouterTestingHarness.create();
@@ -62,6 +64,7 @@ describe('Demo de operaciones', () => {
     await harness.navigateByUrl('/dashboard', Login);
     expect(TestBed.inject(Router).url).toBe('/login?returnUrl=%2Fdashboard');
     expect(restoreSession).toHaveBeenCalled();
+    expect(content()).not.toContain('Entrar con Keycloak local');
   });
 
   it('comparte las fases de cocina y las ofertas de despacho en una misma visita', async () => {
