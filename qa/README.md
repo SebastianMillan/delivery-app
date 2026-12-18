@@ -77,3 +77,24 @@ con `dispatch:write` en la sede del pedido.
    abre el mismo pedido con la cuenta titular y consulta el PIN. Con ese PIN,
    confirma la entrega en reparto. Al actualizar, el cliente ve **Entregado**
    y ya no puede consultar el PIN.
+
+### Ejecutar el mismo recorrido con Chromium (QA-01)
+
+Usa una base desechable y arranca la API de DSP-02 en `127.0.0.1:8080`
+con `APP_ORDERS_SIMULATED_PAYMENT=true` y `APP_AUTH_COOKIE_SECURE=false` para el
+ensayo local por HTTP. Con Flyway ya aplicado, importa la fixture en esa misma
+base. Arranca el panel en `localhost:4200`, el cliente en `localhost:4300` y
+reparto en `127.0.0.1:4400` con las variantes indicadas arriba. Desde la raíz:
+
+```bash
+npm --prefix qa ci
+# Si Chromium aún no está instalado: (cd qa && npx playwright install chromium)
+psql -v ON_ERROR_STOP=1 "$H1_DATABASE_URL" -f qa/h1-fixture.sql
+node qa/h1-browser.mjs
+```
+
+`H1_DATABASE_URL` es la URL de PostgreSQL para `psql` (`postgresql://…`, sin
+`jdbc:`). Importa justo antes de ejecutar: el pedido de prueba tiene diez minutos
+para la aceptación. Usa una base nueva por ejecución, ya que el guion completa
+ese pedido. Verifica una oferta perdedora, el aislamiento de cuentas y la
+recuperación del mismo comando si la respuesta de entrega se pierde.
