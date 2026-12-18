@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import type { components } from '../../../../../contracts/generated/api-v1';
 import { DemoRiderSession } from '../../core/auth/demo-rider-session';
 import { API_BASE_URL } from '../../core/config/api-base-url';
+import type { AssignmentActionRequest } from './rider-assignment';
 
 type Schemas = components['schemas'];
 type OfferActionRequest = Schemas['OfferActionRequest'];
@@ -61,6 +62,29 @@ export class DispatchApi {
       request,
       this.options(),
     );
+  }
+
+  activeAssignment() {
+    return this.http.get<Schemas['Assignment'] | null>(
+      `${this.url}/rider/assignment`,
+      this.options(),
+    );
+  }
+
+  assignment(assignmentId: string) {
+    return this.http.get<Schemas['Assignment']>(this.assignmentUrl(assignmentId), this.options());
+  }
+
+  advanceAssignment(assignmentId: string, request: AssignmentActionRequest) {
+    return this.http.post<Schemas['Assignment']>(
+      `${this.assignmentUrl(assignmentId)}/actions`,
+      request,
+      this.options(),
+    );
+  }
+
+  private assignmentUrl(assignmentId: string): string {
+    return `${this.url}/assignments/${encodeURIComponent(assignmentId)}`;
   }
 
   private options(token = this.session.dispatch()?.token) {

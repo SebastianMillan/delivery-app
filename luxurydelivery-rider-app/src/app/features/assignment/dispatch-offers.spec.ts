@@ -10,6 +10,7 @@ import type { components } from '../../../../../contracts/generated/api-v1';
 import { routes } from '../../app.routes.dispatch';
 import { DemoRiderSession } from '../../core/auth/demo-rider-session';
 
+type Assignment = components['schemas']['Assignment'];
 type Offer = components['schemas']['Offer'];
 type Me = components['schemas']['Me'];
 
@@ -19,8 +20,12 @@ const TOKEN = 'e30.eyJzdWIiOiIxMDUifQ.signature';
 const OTHER_TOKEN = 'e30.eyJzdWIiOiIxMDYifQ.signature';
 const OFFERS = '/api/v1/rider/offers';
 const AVAILABILITY = '/api/v1/rider/availability';
+const ACTIVE_ASSIGNMENT = '/api/v1/rider/assignment';
 const OWN_ID = '00000000-0000-4000-8000-000000000007';
 const ASSIGNMENT_ID = '00000000-0000-4000-8000-000000000009';
+const DETAIL = `/api/v1/assignments/${ASSIGNMENT_ID}`;
+const ASSIGNMENT_ACTIONS = `${DETAIL}/actions`;
+const TEST_PIN = '048173';
 
 describe('Ofertas de despacho local', () => {
   let harness: RouterTestingHarness;
@@ -61,6 +66,37 @@ describe('Ofertas de despacho local', () => {
     request.flush({ items, page: Number(request.request.params.get('page')), size: 20, hasNext });
   }
 
+  function assignment(overrides: Partial<Assignment> = {}): Assignment {
+    return {
+      assignmentId: ASSIGNMENT_ID,
+      orderId: '201',
+      restaurantId: '101',
+      riderId: RIDER,
+      version: 0,
+      status: 'ACTIVE',
+      orderState: 'IN_KITCHEN',
+      availableActions: [],
+      ...overrides,
+    };
+  }
+
+  function onDelivery(availableActions: Assignment['availableActions'] = ['DELIVER']): Assignment {
+    return assignment({
+      version: 1,
+      orderState: 'ON_DELIVERY',
+      availableActions,
+      deliveryAddress: {
+        line: 'Destino sintético',
+        postalCode: '41001',
+        locality: 'Ciudad de prueba',
+      },
+    });
+  }
+
+  function completed(): Assignment {
+    return assignment({ version: 2, orderState: 'DELIVERED', status: 'COMPLETED' });
+  }
+
   function me(overrides: Partial<Me> = {}): Me {
     return {
       userId: RIDER,
@@ -71,12 +107,11 @@ describe('Ofertas de despacho local', () => {
     };
   }
 
-  function submit(value: string): void {
-    const form = harness.routeNativeElement!.querySelector('form')!;
-    const input = form.querySelector('input')!;
+  function submit(value: string, selector = 'form input'): void {
+    const input = harness.routeNativeElement!.querySelector<HTMLInputElement>(selector)!;
     input.value = value;
     input.dispatchEvent(new Event('input'));
-    form.requestSubmit();
+    input.form!.requestSubmit();
   }
 
   async function getRequest(
@@ -100,11 +135,18 @@ describe('Ofertas de despacho local', () => {
     button!.click();
   }
 
-  async function connect(token = TOKEN, current = me()): Promise<TestRequest> {
+  async function connect(
+    token = TOKEN,
+    current = me(),
+    active: Assignment | null = null,
+  ): Promise<TestRequest> {
     submit(token);
     const request = await getRequest('/api/v1/me');
     expect(request.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
     request.flush(current);
+    const lookup = await getRequest(ACTIVE_ASSIGNMENT);
+    expect(lookup.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+    lookup.flush(active);
     return getRequest(OFFERS);
   }
 
@@ -267,6 +309,7 @@ describe('Ofertas de despacho local', () => {
     expect(response.request.headers.get('Authorization')).toBe(`Bearer ${TOKEN}`);
     expect(text()).not.toContain('Aceptación confirmada');
     response.flush(offer({ status: 'ACCEPTED', version: 4, assignmentId: ASSIGNMENT_ID }));
+    (await getRequest(DETAIL)).flush(assignment());
     page(await getRequest(OFFERS));
     await harness.fixture.whenStable();
 
@@ -296,6 +339,7 @@ describe('Ofertas de despacho local', () => {
     const retry = await getRequest(`${OFFERS}/${OWN_ID}/actions`, 'POST');
     expect(retry.request.serializeBody()).toEqual(firstCommand);
     retry.flush(offer({ status: 'ACCEPTED', version: 4, assignmentId: ASSIGNMENT_ID }));
+    (await getRequest(DETAIL)).flush(assignment());
     page(await getRequest(OFFERS));
     await harness.fixture.whenStable();
 
@@ -346,6 +390,144 @@ describe('Ofertas de despacho local', () => {
     await harness.fixture.whenStable();
     expect(text()).toContain('Reintentar aceptación');
     expect(text()).not.toContain('Aceptación confirmada');
+  });
+
+  it('restaura el encargo propio y muestra sólo las acciones y direcciones de su fase', async () => {
+    page(
+      await connect(
+        TOKEN,
+        me(),
+        assignment({
+          pickupAddress: {
+            line: 'Recogida sintética',
+            postalCode: '41001',
+            locality: 'Ciudad de prueba',
+          },
+          deliveryAddress: onDelivery().deliveryAddress,
+        }),
+      ),
+    );
+    await harness.fixture.whenStable();
+    expect(text()).toContain('En preparación');
+    expect(text()).toContain('Recogida sintética');
+    expect(text()).not.toMatch(/Confirmar recogida|Destino sintético|PIN del cliente/);
+
+    click('Actualizar encargo');
+    (await getRequest(DETAIL)).flush(
+      assignment({ orderState: 'READY', availableActions: ['PICK_UP'] }),
+    );
+    await harness.fixture.whenStable();
+    click('Confirmar recogida');
+    const pickup = await getRequest(ASSIGNMENT_ACTIONS, 'POST');
+    expect(pickup.request.body).toEqual({
+      action: 'PICK_UP',
+      expectedVersion: 0,
+      requestId: expect.any(String),
+    });
+    pickup.flush(onDelivery());
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Destino sintético');
+    expect(text()).toContain('Confirmar entrega');
+    expect(text()).not.toMatch(/Recogida sintética|Confirmar recogida/);
+
+    submit('123x', '#dispatch-pin');
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Introduce exactamente seis cifras');
+    http.expectNone(ASSIGNMENT_ACTIONS);
+  });
+
+  it('reenvía la entrega idéntica cuando se pierde la respuesta y limpia el PIN del campo', async () => {
+    page(await connect(TOKEN, me(), onDelivery()));
+    await harness.fixture.whenStable();
+    submit(TEST_PIN, '#dispatch-pin');
+    const delivery = await getRequest(ASSIGNMENT_ACTIONS, 'POST');
+    const sent = delivery.request.serializeBody();
+    expect(delivery.request.body).toEqual({
+      action: 'DELIVER',
+      pin: TEST_PIN,
+      expectedVersion: 1,
+      requestId: expect.any(String),
+    });
+    expect(delivery.request.params.keys()).toEqual([]);
+    delivery.error(new ProgressEvent('error'));
+    await harness.fixture.whenStable();
+    expect(text()).toContain('No llegó la confirmación');
+    expect(harness.routeNativeElement!.querySelector('#dispatch-pin')).toBeNull();
+    expect(localStorage.length + sessionStorage.length).toBe(0);
+
+    click('Actualizar ofertas');
+    page(await getRequest(OFFERS), [offer({ orderId: '202' })]);
+    await harness.fixture.whenStable();
+    click('Aceptar pedido 202');
+    http.expectNone(`${OFFERS}/${OWN_ID}/actions`);
+
+    click('Actualizar encargo');
+    (await getRequest(DETAIL)).flush(onDelivery([]));
+    await harness.fixture.whenStable();
+    expect(text()).not.toContain('Entrega confirmada');
+    click('Reintentar acción del encargo');
+    const retry = await getRequest(ASSIGNMENT_ACTIONS, 'POST');
+    expect(retry.request.serializeBody()).toEqual(sent);
+    retry.flush(completed());
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Entrega confirmada');
+    expect(text()).not.toMatch(/Destino sintético|PIN del cliente|Reintentar acción/);
+  });
+
+  it('recupera por ID una entrega completada aunque el encargo ya no esté activo', async () => {
+    page(await connect(TOKEN, me(), onDelivery()));
+    await harness.fixture.whenStable();
+    submit(TEST_PIN, '#dispatch-pin');
+    (await getRequest(ASSIGNMENT_ACTIONS, 'POST')).flush(null, {
+      status: 504,
+      statusText: 'Timeout',
+    });
+    await harness.fixture.whenStable();
+    click('Actualizar encargo');
+    (await getRequest(DETAIL)).flush(completed());
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Entrega confirmada');
+    expect(text()).not.toMatch(/Destino sintético|Reintentar acción/);
+    http.expectNone(ACTIVE_ASSIGNMENT);
+    http.expectNone(ASSIGNMENT_ACTIONS);
+  });
+
+  it('trata el rechazo de PIN como definitivo y permite un intento nuevo si el servidor lo admite', async () => {
+    page(await connect(TOKEN, me(), onDelivery()));
+    await harness.fixture.whenStable();
+    submit(TEST_PIN, '#dispatch-pin');
+    const delivery = await getRequest(ASSIGNMENT_ACTIONS, 'POST');
+    delivery.flush({ code: 'delivery.pin-invalid' }, { status: 422, statusText: 'Invalid' });
+    (await getRequest(DETAIL)).flush(onDelivery());
+    await harness.fixture.whenStable();
+    expect(text()).toContain('El PIN no coincide');
+    expect(text()).not.toContain('Reintentar acción');
+    expect(
+      harness.routeNativeElement!.querySelector<HTMLInputElement>('#dispatch-pin')?.value,
+    ).toBe('');
+
+    submit(TEST_PIN, '#dispatch-pin');
+    const next = await getRequest(ASSIGNMENT_ACTIONS, 'POST');
+    expect(next.request.body.requestId).not.toBe(delivery.request.body.requestId);
+    next.flush(
+      { code: 'delivery.pin-attempts-exhausted' },
+      { status: 429, statusText: 'Exhausted' },
+    );
+    (await getRequest(DETAIL)).flush(onDelivery([]));
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Se agotaron los intentos');
+    expect(text()).not.toMatch(/PIN del cliente|Reintentar acción/);
+  });
+
+  it('retira los datos privados si revocan el encargo y conserva la consulta de ofertas', async () => {
+    page(await connect(TOKEN, me(), onDelivery()), [offer()]);
+    await harness.fixture.whenStable();
+    click('Actualizar encargo');
+    (await getRequest(DETAIL)).flush(null, { status: 404, statusText: 'Not Found' });
+    await harness.fixture.whenStable();
+    expect(text()).toContain('Este encargo ya no está disponible');
+    expect(text()).toContain('Aceptar pedido 201');
+    expect(text()).not.toMatch(/Destino sintético|PIN del cliente/);
   });
 
   it.each([

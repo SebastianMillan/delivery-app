@@ -40,9 +40,15 @@ Los códigos son datos de prueba; no introduzcas invitaciones reales. La sesión
 
 Si se pierde la respuesta al aceptar, **Reintentar aceptación** reenvía el mismo comando v1, incluso si la oferta ya no aparece en la bandeja. Así la API puede devolver el recibo original. El intento se conserva en memoria durante la sesión de prueba.
 
-El servidor de desarrollo reenvía `/api/v1` a la API de loopback mediante `proxy.dispatch.json`. `npm run build:dispatch` escribe un artefacto separado en `dist/luxurydelivery-rider-app-dispatch/browser`, que requiere el mismo enrutamiento de `/api/v1` cuando se sirve sin Angular CLI. La variante local termina con la confirmación de asignación; la recogida y la entrega con PIN siguen disponibles solo en la demo simulada.
+El servidor de desarrollo reenvía `/api/v1` a la API de loopback mediante `proxy.dispatch.json`. `npm run build:dispatch` escribe un artefacto separado en `dist/luxurydelivery-rider-app-dispatch/browser`, que requiere el mismo enrutamiento de `/api/v1` cuando se sirve sin Angular CLI.
 
 Verificación del corte: 29 pruebas Angular y builds normal, `demo` y `dispatch`. En Chromium a 390 px, con PostgreSQL 18.7/PostGIS desechable y dos riders sintéticos, el reintento recuperó el mismo `assignmentId` después de perder la respuesta y salir de pendientes. La base conservó una asignación y un único evento `ASSIGN`. El segundo rider y un intento sobre una oferta vencida recibieron `409`.
+
+### Probar recogida y entrega con DSP-02
+
+1. Añade el perfil [`delivery-proof`](../luxurydelivery/dispatch-02.md) a la API local. En la variante `dispatch`, **Mi encargo** se carga al entrar en el turno y al aceptar una oferta. Si cocina marca el pedido como listo, pulsa **Actualizar encargo** y luego **Confirmar recogida**.
+2. Tras la recogida se muestra el destino. Pide al cliente el PIN de seis cifras y pulsa **Confirmar entrega**. Para una prueba local, obtén el código con `GET /api/v1/orders/{orderId}/delivery-pin` usando la sesión del cliente propietario.
+3. Si no llega la confirmación, **Actualizar encargo** consulta el estado por ID y **Reintentar acción del encargo** reenvía el mismo comando. Al recargar el navegador se descarta el envío pendiente y debes entrar de nuevo; la pantalla recupera del servidor el encargo que siga activo.
 
 ## Preparar Android e iOS
 

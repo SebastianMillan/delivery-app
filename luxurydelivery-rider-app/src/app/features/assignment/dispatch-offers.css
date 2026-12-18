@@ -1,4 +1,5 @@
-.offer-panel {
+.offer-panel,
+.assignment-panel {
   margin-block-start: 1rem;
 }
 

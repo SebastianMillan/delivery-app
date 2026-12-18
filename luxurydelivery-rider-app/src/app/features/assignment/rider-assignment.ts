@@ -4,7 +4,7 @@ type Schemas = components['schemas'];
 type Offer = Schemas['Offer'];
 type Assignment = Schemas['Assignment'];
 type OfferActionRequest = Schemas['OfferActionRequest'];
-type AssignmentActionRequest = Extract<
+export type AssignmentActionRequest = Extract<
   Schemas['AssignmentActionRequest'],
   { action: 'PICK_UP' | 'DELIVER' }
 >;
@@ -13,6 +13,11 @@ export type RiderReply<T> = { ok: true; value: T } | { ok: false; problem: Schem
 
 // The transport uses this when it cannot tell whether the command reached the server.
 export class RiderConnectionLost extends Error {}
+
+type AssignmentOperations = Pick<
+  RiderAssignmentPort,
+  'getMyActiveAssignment' | 'getAssignment' | 'actOnAssignment'
+>;
 
 export interface RiderAssignmentPort {
   setAvailability(
@@ -43,17 +48,53 @@ export function offerRemainingMs(offer: Pick<Offer, 'expiresAt'>, now: number): 
   return Math.max(0, Date.parse(offer.expiresAt) - now);
 }
 
+export function assignmentActionConfirmed(
+  assignment: Assignment,
+  action: AssignmentActionRequest['action'],
+): boolean {
+  const delivered = assignment.status === 'COMPLETED' && assignment.orderState === 'DELIVERED';
+  return (
+    delivered ||
+    (action === 'PICK_UP' &&
+      assignment.status === 'ACTIVE' &&
+      assignment.orderState === 'ON_DELIVERY')
+  );
+}
+
 export class RiderAssignmentFlow {
   #pending: Command | null = null;
   #sending = false;
 
   constructor(
-    private readonly port: RiderAssignmentPort,
+    private readonly port: AssignmentOperations | RiderAssignmentPort,
     private readonly requestId: () => string = () => crypto.randomUUID(),
   ) {}
 
   recoverAssignment(): Promise<Assignment | null> {
     return this.port.getMyActiveAssignment();
+  }
+
+  get hasPendingAssignment(): boolean {
+    return this.#pending?.target === 'assignment';
+  }
+
+  clearPending(): void {
+    this.#pending = null;
+  }
+
+  async readAssignment(id: string): Promise<RiderReply<Assignment>> {
+    const reply = await this.port.getAssignment(id);
+    const pending = this.#pending;
+    if (pending?.target === 'assignment' && pending.id === id) {
+      if (
+        reply.ok
+          ? assignmentActionConfirmed(reply.value, pending.request.action)
+          : reply.problem.status === 404
+      ) {
+        this.clearPending();
+      }
+    }
+    return reply;
   }
 
   respondToOffer(offer: Offer, action: OfferActionRequest['action']): Promise<RiderCommandResult> {
@@ -89,10 +130,10 @@ export class RiderAssignmentFlow {
     });
   }
 
-  async retry(): Promise<RiderCommandResult | null> {
+  async retry(mode: 'recheck' | 'replay' = 'recheck'): Promise<RiderCommandResult | null> {
     if (this.#sending) return { status: 'busy' };
     if (!this.#pending) return null;
-    return this.run(this.#pending, true);
+    return this.run(this.#pending, mode === 'recheck');
   }
 
   private async submit(command: Command): Promise<RiderCommandResult> {
@@ -117,7 +158,27 @@ export class RiderAssignmentFlow {
   }
 
   private async execute(command: Command, recheck: boolean): Promise<RiderCommandResult> {
-    if (recheck && command.target === 'assignment') {
+    if (command.target === 'offer') {
+      const port = this.port;
+      if (!('actOnOffer' in port)) throw new Error('Las ofertas no están configuradas.');
+      if (recheck) {
+        if (command.request.action === 'ACCEPT') {
+          const assignment = await this.recoverAssignment();
+          if (assignment) return { status: 'reconciled', value: assignment };
+        }
+        const current = (await port.listMyOffers()).find((offer) => offer.offerId === command.id);
+        if (current && current.version !== command.request.expectedVersion) {
+          return { status: 'reconciled', value: current };
+        }
+        // The list omits closed offers. Replay the original request for its receipt or conflict.
+      }
+      const reply = await port.actOnOffer(command.id, command.request);
+      return reply.ok
+        ? { status: 'confirmed', value: reply.value }
+        : { status: 'rejected', problem: reply.problem };
+    }
+
+    if (recheck) {
       const current = await this.port.getAssignment(command.id);
       if (!current.ok) return { status: 'rejected', problem: current.problem };
 
@@ -130,24 +191,7 @@ export class RiderAssignmentFlow {
       }
     }
 
-    if (recheck && command.target === 'offer') {
-      if (command.request.action === 'ACCEPT') {
-        const assignment = await this.recoverAssignment();
-        if (assignment) return { status: 'reconciled', value: assignment };
-      }
-      const current = (await this.port.listMyOffers()).find(
-        (offer) => offer.offerId === command.id,
-      );
-      if (current && current.version !== command.request.expectedVersion) {
-        return { status: 'reconciled', value: current };
-      }
-      // The list omits closed offers. Replay the original request for its receipt or conflict.
-    }
-
-    const reply =
-      command.target === 'offer'
-        ? await this.port.actOnOffer(command.id, command.request)
-        : await this.port.actOnAssignment(command.id, command.request);
+    const reply = await this.port.actOnAssignment(command.id, command.request);
     return reply.ok
       ? { status: 'confirmed', value: reply.value }
       : { status: 'rejected', problem: reply.problem };

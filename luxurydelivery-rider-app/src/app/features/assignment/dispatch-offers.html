@@ -42,6 +42,111 @@
   </p>
 </section>
 
+<section class="panel assignment-panel">
+  <h2>Mi encargo</h2>
+  <div role="status">
+    @if (assignment(); as current) {
+      <h3>Pedido {{ current.orderId }}</h3>
+      @switch (current.orderState) {
+        @case ('IN_KITCHEN') {
+          <p>En preparación. Actualiza el encargo cuando cocina indique que está listo.</p>
+        }
+        @case ('READY') {
+          <p>Listo para recoger.</p>
+        }
+        @case ('ON_DELIVERY') {
+          <p>En reparto.</p>
+        }
+        @case ('DELIVERED') {
+          <p>Entrega confirmada.</p>
+        }
+      }
+    } @else if (assignment() === null) {
+      <p>No tienes un encargo activo.</p>
+    }
+    @if (assignmentMessage()) {
+      <p>{{ assignmentMessage() }}</p>
+    }
+    @if (assignmentError()) {
+      <p class="field-error">{{ assignmentError() }}</p>
+    }
+    @if (pendingAssignment()) {
+      <p>No llegó la confirmación. Consulta el encargo o reintenta el mismo envío.</p>
+    }
+  </div>
+
+  @if (assignment(); as current) {
+    @if (current.status === 'ACTIVE' && current.orderState === 'ON_DELIVERY') {
+      @if (current.deliveryAddress; as address) {
+        <p class="muted">
+          Destino: {{ address.line }}, {{ address.postalCode }} {{ address.locality }}
+        </p>
+      }
+      @if (
+        !current.availableActions.includes('DELIVER') &&
+        !assignmentMessage() &&
+        !pendingAssignment()
+      ) {
+        <p>La entrega no está disponible. Contacta con despacho.</p>
+      }
+    } @else if (current.status === 'ACTIVE' && current.pickupAddress; as address) {
+      <p class="muted">
+        Recogida: {{ address.line }}, {{ address.postalCode }} {{ address.locality }}
+      </p>
+    }
+
+    @if (current.status === 'ACTIVE' && !pendingAssignment()) {
+      @if (current.availableActions.includes('PICK_UP')) {
+        <div class="actions">
+          <button
+            type="button"
+            class="primary"
+            [disabled]="busy()"
+            (click)="actOnAssignment('PICK_UP')"
+          >
+            Confirmar recogida
+          </button>
+        </div>
+      }
+      @if (current.availableActions.includes('DELIVER')) {
+        <form method="post" [formRoot]="pinForm">
+          <div class="field">
+            <label for="dispatch-pin">PIN del cliente</label>
+            <p id="dispatch-pin-hint" class="muted">Pide al cliente el código de seis cifras.</p>
+            <input
+              id="dispatch-pin"
+              type="password"
+              inputmode="numeric"
+              enterkeyhint="done"
+              autocomplete="one-time-code"
+              spellcheck="false"
+              [formField]="pinForm.pin"
+              [attr.aria-invalid]="!!pinError()"
+              [attr.aria-describedby]="
+                pinError() ? 'dispatch-pin-hint dispatch-pin-error' : 'dispatch-pin-hint'
+              "
+              (input)="pinRejected.set(false)"
+            />
+            <p id="dispatch-pin-error" class="field-error" role="status">{{ pinError() }}</p>
+          </div>
+          <button type="submit" class="primary" [disabled]="busy()">Confirmar entrega</button>
+        </form>
+      }
+    }
+  }
+
+  <div class="actions">
+    <button type="button" class="secondary" [disabled]="busy()" (click)="refreshAssignment()">
+      Actualizar encargo
+    </button>
+    @if (pendingAssignment()) {
+      <button type="button" class="primary" [disabled]="busy()" (click)="retryAssignment()">
+        Reintentar acción del encargo
+      </button>
+    }
+  </div>
+</section>
+
 <section class="panel offer-panel">
   <h2>Mis ofertas</h2>
   <p class="muted">Puedes aceptar o rechazar una oferta mientras esté vigente.</p>
@@ -69,7 +174,12 @@
   </div>
   @if (pendingResponse(); as pending) {
     <div class="actions">
-      <button type="button" class="primary" [disabled]="busy()" (click)="retryOfferResponse()">
+      <button
+        type="button"
+        class="primary"
+        [disabled]="busy() || (pending.request.action === 'ACCEPT' && pendingAssignment())"
+        (click)="retryOfferResponse()"
+      >
         Reintentar {{ pending.request.action === 'ACCEPT' ? 'aceptación' : 'rechazo' }} del pedido
         {{ pending.orderId }}
       </button>
@@ -93,7 +203,7 @@
               <button
                 type="button"
                 class="primary"
-                [disabled]="busy() || !!pendingResponse()"
+                [disabled]="busy() || !!pendingResponse() || pendingAssignment()"
                 (click)="respond(offer, 'ACCEPT')"
               >
                 Aceptar pedido {{ offer.orderId }}
