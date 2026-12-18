@@ -12,7 +12,7 @@ El panel puede escuchar `GET /api/auth/session/order-updates/{restaurantId}` det
 
 El consumidor reutiliza `OrderEventInbox`: los duplicados no cambian el cursor y un hueco detiene la partición según [EVT-01](README.events.md). Los sobres válidos de `order.created`, `order.state-changed` y `dispatch.assignment-accepted` invalidan la sede que consta en el pedido local. `message.created` avanza la secuencia del inbox sin invalidar. El upsert serializa por sede y confirma el cursor con la marca del inbox; varias actualizaciones pueden converger en un solo refetch. Para recuperar un hueco se puede usar el replay de EVT-01 con `OrderUpdateConsumer::project`; hace falta recuperar el predecesor si quedó fuera de retención.
 
-El stream cubre cambios respaldados por esos eventos. No observa escrituras directas a la base, ofertas sin evento ni fallos del broker. Un heartbeat confirma la conexión al backend; no confirma que Kafka esté al día. La integración con el panel y el fallback periódico REST quedan para el siguiente corte.
+El stream cubre cambios respaldados por esos eventos. No observa escrituras directas a la base, ofertas sin evento ni fallos del broker. Un heartbeat confirma la conexión al backend; no confirma que Kafka esté al día. Cocina y Despacho releen por REST al recibir una señal y mantienen una reconsulta cada 30 segundos. Una escritura en curso o un conflicto pendiente de revisión tiene prioridad sobre el refresco automático.
 
 ## Reproducir con PostgreSQL, Kafka y el proxy
 
@@ -26,6 +26,17 @@ java -jar target/luxurydelivery-0.0.1-SNAPSHOT.jar
 ```
 
 En local, el Nginx de `luxurydelivery-frontend/nginx.conf.template` puede escuchar en `127.0.0.1:15845`: sustituye `${WEB_PUBLIC_SCHEME}` por `http`, quita el resolver de Docker del bloque `upstream` y cambia `server api:8080 resolve;` por `server 127.0.0.1:15843;` y `server 127.0.0.1:15844;`. Apunta `root` a un directorio con `index.html` para que el navegador pueda abrir el origen del panel. Si quieres identificar qué réplica atiende cada conexión, registra `$upstream_addr` en el log local. Deja `APP_AUTH_COOKIE_SECURE=false` solo para esta prueba HTTP en loopback.
+
+Para probar el refresco desde el panel, compila desde `luxurydelivery-frontend/`:
+
+```bash
+npm ci
+npm run build -- --configuration development,operations-kitchen --define 'ADMIN_API_BASE_URL="/api"'
+```
+
+Apunta el `root` de Nginx a `dist/luxurydelivery-frontend-operations-kitchen/browser`
+y abre `/operations/kitchen` o `/operations/dispatch` desde el origen del proxy.
+Con `npm start` directo, los tableros usan la reconsulta REST.
 
 Una vez aplicada V110, ejecuta sobre la base de prueba:
 
